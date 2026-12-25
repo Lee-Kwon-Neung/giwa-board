@@ -6,8 +6,14 @@ const REACH=[0.,15.,19.,26.]
 const WAIT=[0.,1.15,.8,.62]
 const HURT=[0.,1.,2.,3.]
 const LAST=[0.,0.,45.,32.]
-const HP={"blob":3.,"bird":2.,"crab":7.,"boss":70.}
-const NAME={"blob":"먹통이","bird":"삐딱새","crab":"고철게","boss":"먹통대왕"}
+# 검은 신호에 물든 동네 물건들. way는 움직이는 방식: hop 콩콩 fly 날기 rush 돌진 king 대왕
+const HP={"box":3.,"light":3.,"phone":2.,"kick":6.,"vend":8.,"boss":70.}
+const NAME={"box":"덥석상자","light":"깜빡눈","phone":"따르릉새","kick":"쌩쌩이","vend":"꿀꺽통","boss":"먹통대왕"}
+const WAY={"box":"hop","light":"hop","phone":"fly","kick":"rush","vend":"hop","boss":"king"}
+const GAIN={"box":14.,"light":14.,"phone":12.,"kick":24.,"vend":28.,"boss":100.}
+const PRIZE={"box":200,"light":220,"phone":220,"kick":450,"vend":600,"boss":5000}
+const MID={"box":.6,"light":1.,"phone":0.,"kick":.85,"vend":1.1,"boss":1.9}
+const WIDE={"box":.75,"light":.75,"phone":.6,"kick":1.05,"vend":1.05,"boss":2.2}
 var game
 var pals=[null]
 var stage=1
@@ -33,7 +39,15 @@ var lights=[]
 var hurt_t=0.
 var hits=0          # 이어서 때린 수
 var hits_t=0.
+const EVO=2.6
 var evo=0.          # 진화 장면 남은 시간
+var grown=0         # 진화하며 돋아난 부분 수
+var five=0.         # 하이파이브
+var glad=0.
+var gaze=Vector2.ZERO
+var pal_blink=2.
+var ear=Vector3.ZERO   # 귀와 꼬리가 늦게 따라오는 정도
+var ear_v=Vector3.ZERO
 var evo_from=1
 var shotmesh
 var t=0.
@@ -46,13 +60,13 @@ func setup(g):
 		b.build("pal%d"%(i+1))
 		b.visible=i==0
 		pals.append(b)
-	for q in [["blob",5],["bird",3],["crab",2],["boss",1]]:
+	for q in [["box",3],["light",2],["phone",3],["kick",2],["vend",1],["boss",1]]:
 		for i in q[1]:
 			var b=Beast.new()
 			add_child(b)
 			b.build(q[0])
 			b.visible=false
-			foes.append({"o":b,"k":q[0],"on":false,"p":Vector3.ZERO,"v":Vector3.ZERO,"hp":0.,"t":0.,"yaw":0.,"dead":0.,"hit":0.,"act":0.,"cool":0.,"size":1.,"y":0.,"ramt":0.})
+			foes.append({"o":b,"k":q[0],"on":false,"p":Vector3.ZERO,"v":Vector3.ZERO,"hp":0.,"t":0.,"yaw":0.,"dead":0.,"free":0.,"phase":0,"hit":0.,"act":0.,"cool":0.,"size":1.,"y":0.,"ramt":0.})
 	zap.mesh=ImmediateMesh.new()
 	zap.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var m=StandardMaterial3D.new()
@@ -65,8 +79,8 @@ func setup(g):
 	add_child(zap)
 	pal_at=g.rider.pos+Vector3(-1.4,.8,0)
 
-func center(f): return f.p+Vector3(0,{"blob":.6,"bird":0.,"crab":.9,"boss":1.9}[f.k]*f.size,0)
-func wide(f): return {"blob":.75,"bird":.6,"crab":1.2,"boss":2.2}[f.k]
+func center(f): return f.p+Vector3(0,MID[f.k]*f.size,0)
+func wide(f): return WIDE[f.k]
 func near(o,r,skip=[]):
 	var best=null
 	var d=r
@@ -94,11 +108,12 @@ func evolve():
 	stage+=1
 	gauge=0.
 	power=LAST[stage]
-	evo=1.7
+	evo=EVO
 	wait=.3
-	game.slowmo=1.45
+	game.slowmo=2.25
 	game.hero.play("cast")
-	game.hero.shout=1.2
+	game.hero.shout=1.6
+	grown=0
 	game.audio.hit("evolve",-3.)
 	game.buzz(120)
 	for i in 3: rings.append([pal_at,Vector3.UP,-.18*i,.7,5.+i*2.,["ffe14a","7ff4ff","ff5fa8"][i],.35])
@@ -130,6 +145,9 @@ func attack(f,mul=1.):
 		if stage==3:
 			bolts.append([jag(c+Vector3(randf_range(-3,3),17,randf_range(-3,3)),g.p,1.5),0.,.26,.4,"ffffff"])
 			rings.append([g.p+Vector3(0,.12,0),Vector3.UP,0.,.4,3.6,"7ff4ff",.3])
+		if stage>1:
+			var mid=a.lerp(c,randf_range(.35,.65))
+			bolts.append([jag(mid,mid+Vector3(randf_range(-2,2),randf_range(-.5,1.5),randf_range(-2,2)),.3),0.,.14,.07,"ffffff"])
 		bolts.append([jag(a,c,.55),0.,.2,[0.,.13,.2,.24][stage],["","7ff4ff","ffe14a","ff9ad0"][stage]])
 		a=c
 		strike(g,HURT[stage]*mul,(c-pal_at)*Vector3(1,0,1))
@@ -146,7 +164,8 @@ func strike(f,n,dir,ram=false):
 	dir=dir.normalized() if dir.length()>.01 else Vector3.FORWARD
 	if f.k!="boss": f.v+=dir*(10. if ram else 3.5)
 	game.pop(c+Vector3(randf_range(-.4,.4),wide(f)*.6,0),"%d"%int(ceil(n*10.+randf()*3.)),"ffe14a" if not ram else "ff7a5a",1.+.25*n)
-	game.stars(c,7+int(n*3),dir)
+	game.stars(c,5+int(n*2),dir)
+	game.burst(c+(game.cam_at-c).normalized()*wide(f)*.8,1.1+.45*n,Color("ffffff") if not ram else Color("ffd0a0"))
 	rings.append([c,(game.cam_at-c).normalized(),0.,.24,1.3+n*.5,"ffffff",.3])
 	lights.append([c,7.,"ffe9a0",0.,.2])
 	if f.hp<=0.: down_(f,dir,ram)
@@ -156,9 +175,12 @@ func down_(f,dir,ram):
 	f.dead=.001
 	f.v=dir*(17. if ram else 9.)+Vector3.UP*(9. if ram else 7.)
 	kills+=1
+	f.free=0.
+	glad=1.2
+	game.hero.glad=.8
 	var big=f.k=="boss"
-	fill({"blob":14.,"bird":12.,"crab":26.,"boss":100.}[f.k])
-	game.base+={"blob":200,"bird":220,"crab":500,"boss":5000}[f.k]
+	fill(GAIN[f.k])
+	game.base+=PRIZE[f.k]
 	game.combo.append(NAME[f.k]+(" 박치기" if ram else " 격파"))
 	game.rest=0.
 	game.rider.spirit=minf(100.,game.rider.spirit+18.)
@@ -175,6 +197,13 @@ func down_(f,dir,ram):
 		game.tell("먹통대왕을 물리쳤다! 번개동에 불이 돌아왔다!")
 		game.crowd.cheer()
 		game.crowd.cheer()
+		high_five()
+
+func clean(f,v):
+	for i in 2: f.o.body.get_surface_override_material(i).set_shader_parameter("clean",v)
+
+func high_five():
+	if five<=0. and evo<=0.: five=1.2
 
 func wake(k,p):
 	for f in foes:
@@ -192,7 +221,12 @@ func wake(k,p):
 			f.yaw=randf()*TAU
 			f.o.visible=true
 			f.o.shade("flash",0.)
-			game.puff(p+Vector3(0,.3,0),12 if k!="boss" else 40,Color("3a2478"),3. if k!="boss" else 8.,.4)
+			f.o.shade("stain",.66)
+			clean(f,0.)
+			f.phase=0
+			f.o.rotation=Vector3.ZERO
+			game.ink(p+Vector3(0,.4,0),1.8 if k!="boss" else 6.)
+			game.puff(p+Vector3(0,.3,0),8 if k!="boss" else 30,Color("6a4ac0"),3. if k!="boss" else 8.,.5)
 			rings.append([p+Vector3(0,.1,0),Vector3.UP,0.,.6,3. if k!="boss" else 10.,"b08aff",.35])
 			return f
 	return null
@@ -220,7 +254,7 @@ func spawns(dt):
 	spots.sort_custom(func(a,b): return a.distance_to(p)<b.distance_to(p))
 	var q=spots[randi()%mini(4,spots.size())]+Vector3(randf_range(-2,2),0,randf_range(-2,2))
 	var r=randf()
-	var k="blob" if r<.55 or kills<2 else ("bird" if r<.82 or kills<5 else "crab")
+	var k="box" if r<.30 else ("light" if r<.52 or kills<2 else ("phone" if r<.76 or kills<4 else ("kick" if r<.91 or kills<7 else "vend")))
 	wake(k,q)
 
 func floor_(p,y):
@@ -240,21 +274,7 @@ func foe(f,dt,i):
 	f.ramt-=dt
 	f.hit=maxf(0.,f.hit-dt*6.)
 	o.shade("flash",f.hit*.7)
-	if f.dead>0.:
-		f.dead+=dt
-		f.v.y-=20.*dt
-		f.p+=f.v*dt
-		o.position=f.p
-		o.rotation+=Vector3(9,3,7)*dt*(1. if f.k!="boss" else .15)
-		o.scale=Vector3.ONE*maxf(.01,1.-f.dead/(.75 if f.k!="boss" else 1.4))
-		if f.dead>(.7 if f.k!="boss" else 1.3):
-			game.puff(f.p+Vector3(0,.5,0),16 if f.k!="boss" else 60,Color("ff9ad0"),6.,.3)
-			game.puff(f.p+Vector3(0,.5,0),10,Color("ffffff"),4.,.2)
-			rings.append([f.p,Vector3.UP,0.,.4,3.,"ffffff",.3])
-			f.on=false
-			o.visible=false
-			o.rotation=Vector3.ZERO
-		return
+	if f.dead>0.: return freed(f,dt)
 	var d=R.pos-f.p
 	var flat=Vector3(d.x,0,d.z)
 	var l=flat.length()
@@ -276,13 +296,14 @@ func foe(f,dt,i):
 			rings.append([o2+Vector3(0,.1,0),Vector3.UP,0.,.6,10.,"b08aff",.35])
 	var born=smoothstep(0.,.6,f.t)
 	f.yaw=lerp_angle(f.yaw,atan2(d.x,d.z),1.-exp(-dt*4.))
-	var ph=f.t*({"blob":5.,"bird":11.,"crab":9.,"boss":2.2}[f.k])
+	var way=WAY[f.k]
+	var ph=f.t*({"box":5.6,"light":4.6,"phone":11.,"kick":9.,"vend":3.8,"boss":2.2}[f.k])
 	var goal=Vector3.ZERO
 	var chase=l<20. and absf(d.y)<6.
-	match f.k:
-		"blob":
-			if chase: goal=flat.normalized()*3.2*maxf(0.,sin(ph))
-		"bird":
+	match way:
+		"hop":
+			if chase: goal=flat.normalized()*(3.2 if f.k!="vend" else 2.)*maxf(0.,sin(ph))
+		"fly":
 			var a=f.t*.7+i
 			var to=R.pos+Vector3(cos(a)*4.5,2.2+sin(f.t*2.)*.5,sin(a)*4.5)-f.p
 			goal=to.limit_length(6.) if d.length()<26. else Vector3(cos(a)*2.,sin(f.t)*.4,sin(a)*2.)
@@ -292,7 +313,7 @@ func foe(f,dt,i):
 				f.v+=(R.pos+Vector3(0,.6,0)-f.p).normalized()*11.
 			f.act=maxf(0.,f.act-dt)
 			if f.act>0.: goal=f.v
-		"crab":
+		"rush":
 			f.act-=dt
 			if f.cool<=0. and chase and l>3.:
 				f.act=1.5
@@ -301,7 +322,7 @@ func foe(f,dt,i):
 				game.pop(center(f)+Vector3(0,1.4,0),"!","ff5a5a",2.2)
 			if f.act>0.: goal=f.dir*(11. if f.act<1. else -1.)
 			elif chase: goal=flat.normalized().rotated(Vector3.UP,1.2)*1.6
-		"boss":
+		"king":
 			if chase and l>6.: goal=flat.normalized()*1.6
 			f.act-=dt
 			if f.cool<=0. and d.length()<30.:
@@ -317,10 +338,10 @@ func foe(f,dt,i):
 				game.audio.hit("land",-2.,.55)
 				game.puff(f.p,18,Color("b8b0c8"),7.,.4)
 	if f.t<.6: goal=Vector3.ZERO
-	f.v=f.v.lerp(goal,1.-exp(-dt*(4. if f.k!="crab" else 5.)))
+	f.v=f.v.lerp(goal,1.-exp(-dt*(4. if way!="rush" else 5.)))
 	var was=f.p
-	f.p+=f.v*dt*(1. if f.k=="bird" else 1.)
-	if f.k!="bird":
+	f.p+=f.v*dt
+	if way!="fly":
 		f.p.x=clampf(f.p.x,-44.,44.)
 		var h=floor_(f.p,f.y)
 		if absf(h-f.y)>1.3: f.p=Vector3(was.x,f.y,was.z)
@@ -334,28 +355,70 @@ func foe(f,dt,i):
 	var Z=Vector3.ZERO
 	o.scale=Vector3(sq,2.-sq,sq)*maxf(.02,born)*f.size
 	match f.k:
-		"blob":
+		"box","light","vend":
 			var h=maxf(0.,sin(ph))*float(chase)
-			var s=sin(ph*1.)*.12
-			o.position.y+=h*.55
-			o.put(0,Z,Vector3(0,0,sin(ph*.5)*.07),Vector3(1.-s,1.+s*1.2,1.-s))
-			o.put(1,Vector3(0,s*.3+h*.05,0),Vector3(-.1,sin(f.t*1.7)*.12,sin(f.t*3.)*.06))
+			var q=sin(ph)*(.10 if f.k!="vend" else .05)
+			o.position.y+=h*(.6 if f.k!="vend" else .3)
+			o.put(0,Vector3(0,h*.08,0),Vector3(-.10*h,0,sin(ph*.5)*.09),Vector3(1.-q*.5,1.+q,1.-q*.5))
+			var chomp=absf(sin(f.t*(6.5 if l<7. else 2.2)))
+			if f.k=="box":
+				o.put(1,Vector3(0,.04+h*.08+.05*chomp,0),Vector3(-.25-.55*chomp,0,sin(ph*.5)*.09))
+				o.put(4,Vector3.ZERO,Vector3.ZERO,Vector3(1.+q*-.8,1.+q,1.-q*.8))
+				o.put(5,Vector3(0,h*.08,0),Vector3(.12*sin(f.t*5.),.2*sin(f.t*3.1),0))
+			elif f.k=="light":
+				o.put(1,Vector3(sin(f.t*2.)*.06,h*.14,0),Vector3(.12*chomp-.08,sin(f.t*1.6)*.25,sin(ph*.5)*.16))
+				o.put(4,Vector3.ZERO,Vector3.ZERO,Vector3(1.-q*.9,1.+q,1.-q*.9))
+			else:
+				o.put(1,Vector3(0,-.06*chomp,.0),Vector3(.25*chomp,0,0))
+				o.put(4,Vector3.ZERO,Vector3.ZERO,Vector3(1.-q,1.+q,1.-q))
 			for j in 2: o.put(2+j,Vector3(0,.25+h*.4+sin(ph+j*2.)*.12,0),Vector3(-h*1.2,0,0))
-		"bird":
+		"phone":
 			o.rotation.x=clampf(-f.v.y*.06,-.6,.6)+.12
 			o.rotation.z=sin(f.t*2.)*.2
-			for j in 2: o.put(1+j,Z,Vector3(0,0,sin(ph)*(.75 if j else -.75)))
-		"crab":
+			for j in 2: o.put(1+j,Z,Vector3(0,sin(ph+.8)*.2*(1. if j else -1.),sin(ph)*(.8 if j else -.8)))
+			o.put(3,Z,Vector3(.35*sin(f.t*4.),0,.5*sin(f.t*3.1)))
+			o.put(4,Z,Vector3(.15*sin(ph*.5),0,0))
+		"kick":
 			var go=f.v.length()
-			o.put(0,Vector3(0,absf(sin(ph*maxf(.4,go*.25)))*.08,0),Vector3(0,0,sin(ph)*.05))
-			for j in 2: o.put(1+j,Vector3(0,.1*sin(ph*.5+j*3.),.2*float(f.act>0.)),Vector3(-.5*float(f.act>1.)-.2*sin(ph*.5+j*3.),0,0))
-			for j in 2: o.put(3+j,Vector3(0,maxf(0.,sin(ph*1.6+j*3.))*.12,0),Vector3(0,sin(ph*1.6+j*3.)*.12,0))
+			var rear=float(f.act>1.)
+			f.rear=lerpf(f.get("rear",0.),rear,1.-exp(-dt*9.))
+			o.rotation.x=-.42*f.rear
+			o.position.y+=.25*f.rear+absf(sin(ph*.7))*.05*minf(1.,go)
+			o.rotation.z=sin(ph*.5)*.07
+			for j in 2: o.put(1+j,Vector3(0,.10*sin(ph*.6+j*3.)+.35*f.rear,.15*float(f.act>0.)),Vector3(-.7*f.rear-.25*sin(ph*.6+j*3.),0,0))
+			for j in 2: o.put(3+j,Z,Vector3(f.t*go*3.,0,0))
+			o.put(5,Vector3(0,.03*sin(ph),0),Vector3(-.12*f.rear,0,0),Vector3(1.+.04*sin(ph),1.+.05*sin(ph+1.),1.))
 		"boss":
 			var up=clampf(f.act*2.4,0.,1.) if f.get("slam",false) else 0.
-			o.put(0,Z,Vector3(-.1*up,0,sin(ph)*.03),Vector3(1.+sin(ph)*.03-up*.08,1.-sin(ph)*.03+up*.12,1.+sin(ph)*.03))
-			o.put(1,Vector3(0,up*.3-sin(ph)*.05,0),Vector3(-.2*up,sin(f.t)*.1,sin(f.t*1.3)*.05))
+			var hurt_=1.-f.hp/HP.boss
+			# 체력이 줄 때마다 화면이 깨지고 가시가 돋는다.
+			var want=0 if hurt_<.34 else (1 if hurt_<.68 else 2)
+			if want>f.phase:
+				f.phase=want
+				game.shout("콰직!" if want==1 else "크아아!","ff5a7a",1.9)
+				game.audio.hit("roar",-5.,1.1+.15*want)
+				game.stop=maxf(game.stop,.14)
+				game.shake=1.2
+				game.ink(center(f)+Vector3(0,.6,0),7.)
+				rings.append([center(f),(game.cam_at-center(f)).normalized(),0.,.6,8.,"ff5a7a",.8])
+			f.g1=lerpf(f.get("g1",0.),float(f.phase>0),1.-exp(-dt*6.))
+			f.g2=lerpf(f.get("g2",0.),float(f.phase>1),1.-exp(-dt*6.))
+			var jit=Vector3(randf_range(-.03,.03),randf_range(-.03,.03),0)*(f.g1+f.g2)
+			var B=Vector3(1.+sin(ph)*.03-up*.08,1.-sin(ph)*.03+up*.12,1.+sin(ph)*.03)
+			o.put(0,Z,Vector3(-.1*up,0,sin(ph)*.03),B)
+			var fm=Vector3(0,up*.3-sin(ph)*.05,0)+jit
+			var fr=Vector3(-.2*up,sin(f.t)*.1,sin(f.t*1.3)*.05+.10*f.g2)
+			var F=Basis.from_euler(fr)
+			o.put(1,fm,fr)
+			for j in [6,7,8,10]:
+				var off=o.rest[j]-o.rest[1]
+				var size_=[0.,0.,0.,0.,0.,0.,f.g1,1.-f.g2,1.-f.g2,0.,f.g2*(1.+.08*sin(f.t*9.))][j]
+				var lid=1. if fmod(f.t,3.1)>.14 else .1
+				o.put(j,fm+F*off-off,fr,Vector3(size_,size_*(lid if j!=6 else 1.),size_)+Vector3.ONE*.001)
+			o.put(5,Z,Vector3(0,sin(f.t)*.06,0),B*maxf(.001,f.g1))
+			o.put(9,Z,Vector3(0,-sin(f.t*1.4)*.08,0),B*maxf(.001,f.g2*(1.+.05*sin(f.t*12.))))
 			for j in 2: o.put(2+j,Vector3(0,up*2.8+sin(ph+j*2.)*.18,up*.3),Vector3(-1.2*up,0,0))
-			o.put(4,Vector3(0,up*.4+sin(ph+1.)*.09,0),Vector3(0,f.t*.3,sin(f.t*2.)*.05))
+			o.put(4,Vector3(0,up*.4+sin(ph+1.)*.09,0),Vector3(0,f.t*.3,sin(f.t*2.)*.05+.22*f.g2))
 	# 부딪힘
 	if game.mode!="play" or f.t<.6: return
 	var c=center(f)
@@ -382,7 +445,7 @@ func foe(f,dt,i):
 			game.shout("콩!","ffe14a",1.3)
 			game.audio.hit("bam",-5.,1.3)
 			fill(5.)
-		elif f.k!="blob" or sp<9.: hurt_rider(f.p)
+		elif way!="hop" or sp<9.: hurt_rider(f.p)
 		else:
 			f.ramt=.4
 			strike(f,1.,dir,true)
@@ -398,68 +461,155 @@ func jag(a,b,wild):
 	out.append(b)
 	return out
 
+# 물리친 뒤: 날아가며 먹물이 벗겨지고, 원래 물건으로 제자리에 내려선다.
+func freed(f,dt):
+	var o=f.o
+	var big=f.k=="boss"
+	f.dead+=dt
+	var a=.42 if not big else .9
+	if f.free<=0.:
+		f.v.y-=20.*dt
+		f.p+=f.v*dt
+		f.p.x=clampf(f.p.x,-44.,44.)
+		o.position=f.p
+		o.rotation+=Vector3(9,3,7)*dt*(1. if not big else .1)
+		o.scale=Vector3.ONE
+		o.shade("stain",maxf(0.,.66*(1.-f.dead/a)))
+		if f.dead<a: return
+		f.free=.001
+		game.ink(center(f),2.6 if not big else 9.)
+		game.puff(center(f),8 if not big else 30,Color("ff9ad0"),5.,.55)
+		rings.append([center(f),(game.cam_at-center(f)).normalized(),0.,.4,3.4 if not big else 12.,"ffffff",.35])
+		game.audio.hit("ready",-14.,1.3)
+		o.shade("stain",0.)
+		o.shade("flash",.6)
+		clean(f,1.)
+		for i in o.rest.size(): o.put(i)
+		o.rotation=Vector3(0,f.yaw,0)
+		var h=floor_(f.p,f.y)
+		f.y=h+(.36 if f.k=="phone" else 0.)-(1.0 if big else 0.)
+		f.v=Vector3(0,3.,0)
+		return
+	f.free+=dt
+	f.v.y-=22.*dt
+	f.p.y+=f.v.y*dt
+	if f.p.y<f.y:
+		f.p.y=f.y
+		if f.v.y<-2.5: game.puff(f.p+Vector3(0,.1,0),4,Color("e8e4f4"),2.,.35)
+		f.v.y=-f.v.y*.38 if f.v.y<-1.2 else 0.
+	var end=3.2 if not big else 5.
+	var s=1.+.25*exp(-f.free*5.)*sin(f.free*22.)
+	o.position=f.p
+	o.scale=Vector3(2.-s,s,2.-s)*clampf((end-f.free)*5.,.01,1.)
+	o.shade("flash",maxf(0.,.6-f.free*3.))
+	if randf()<dt*5.: game.spark(center(f)+Vector3(randf_range(-.7,.7),randf_range(-.2,.9),randf_range(-.4,.4)),1,Color("fff0a0"))
+	if f.free>end:
+		f.on=false
+		o.visible=false
+		game.puff(center(f),5,Color("ffffff"),2.,.35)
+
 func pal(dt):
 	var R=game.rider
-	var b=game.hero.global_basis
-	var o=pals[stage]
+	var H=game.hero
+	var real=dt/maxf(.05,game.pace_now)
 	var show=stage
+	var q=1.
 	if evo>0.:
-		evo=maxf(0.,evo-dt/maxf(.05,game.pace_now))
-		# 번쩍번쩍 두 모습이 섞이다가 새 모습이 된다.
-		var q=1.-evo/1.7
-		show=stage if q>.55 or int(q*26.)%2 else evo_from
-		for i in range(1,4): pals[i].shade("flash",(.9 if q<.55 else maxf(0.,1.-(q-.55)*4.)))
+		evo=maxf(0.,evo-real)
+		q=1.-evo/EVO
+		show=stage if q>.24 else evo_from
 	for i in range(1,4): pals[i].visible=i==show and (evo>0. or (pal_at+Vector3(0,.6,0)).distance_to(game.cam_at)>[0.,1.2,1.5,2.4][show])
-	o=pals[show]
+	var o=pals[show]
 	var f=near(pal_at,REACH[stage])
 	var swing_=pow(swing,1.5)
 	swing=maxf(0.,swing-dt*3.4)
+	five=maxf(0.,five-dt)
+	glad-=dt
+	pal_blink-=dt
+	if pal_blink<-.1: pal_blink=randf_range(1.5,4.)
 	var side=-1. if sin(t*.23)>-.6 else 1.
 	# 화면에서 늘 주인공 옆에 보이게, 카메라를 가리지 않게
 	var cx=Vector3(cos(game.yaw),0,-sin(game.yaw))
+	var cz=Vector3(sin(game.yaw),0,cos(game.yaw))
 	var tall=game.hud.size.y>game.hud.size.x   # 세로 화면은 폭이 좁다
-	var goal=R.pos+cx*side*[0.,1.35,1.8,2.9][show]*(.72 if tall else 1.)-Vector3(sin(game.yaw),0,cos(game.yaw))*[0.,.3,.6,1.8][show]*(2. if tall else 1.)+R.n*.3*float(R.on_wall())+Vector3(0,[0.,.3,.2,1.][show],0)
-	if game.mode=="title": goal=R.pos+(Vector3(.55,.02,-1.5) if tall else Vector3(-.2,.02,-1.6))
+	var goal=R.pos+cx*side*[0.,1.4,1.75,2.9][show]*(.72 if tall else 1.)-cz*[0.,.3,.6,1.8][show]*(2. if tall else 1.)+R.n*.3*float(R.on_wall())+Vector3(0,[0.,.28,.2,.7][show],0)
+	if game.mode=="title": goal=R.pos+(Vector3(.62,.02,-1.35) if tall else Vector3(-.35,.02,-1.45))
+	if five>0.:
+		H.high=.1
+		H.high_side=signf((H.global_basis.inverse()*(pal_at-R.pos)).z+.001)
+		H.glad=.3
+		goal=R.pos+cx*side*[0.,.85,.95,1.6][show]+Vector3(0,[0.,.55,.2,-.2][show],0)
 	if swing>0. and f!=null: goal=goal.lerp(f.p,.3*swing_)
 	if pal_at.distance_to(goal)>14.: pal_at=goal
 	var was=pal_at
 	pal_at=pal_at.lerp(goal,1.-exp(-dt*(9.+R.v.length()*.35)))
 	var vel=(pal_at-was)/maxf(dt,.0001)
-	var face=atan2(-b.z.x,-b.z.z) if R.v.length()>2. else pal_yaw
-	if f!=null: face=atan2(f.p.x-pal_at.x,f.p.z-pal_at.z)
-	if game.mode=="title": face=atan2(game.cam_at.x-pal_at.x,game.cam_at.z-pal_at.z)
-	pal_yaw=lerp_angle(pal_yaw,face,1.-exp(-dt*11.))
+	var face=atan2(R.ahead.x,R.ahead.z) if R.v.length()>2. else pal_yaw
+	var eye_=H.global_position+Vector3(0,1.3,0)
+	if f!=null:
+		face=atan2(f.p.x-pal_at.x,f.p.z-pal_at.z)
+		eye_=center(f)
+	elif glad>0. or five>0.: face=atan2(R.pos.x-pal_at.x,R.pos.z-pal_at.z)
+	if game.mode=="title":
+		face=atan2(game.cam_at.x-pal_at.x,game.cam_at.z-pal_at.z)
+		eye_=game.cam_at
+	if evo>0.:
+		face=atan2(game.cam_at.x-pal_at.x,game.cam_at.z-pal_at.z)
+		eye_=game.cam_at
+	pal_yaw=lerp_angle(pal_yaw,face,1.-exp(-real*11.))
+	H.gaze_at=center(f) if f!=null else (pal_at+Vector3(0,[0.,.7,1.3,2.2][show],0) if glad>0. or five>0. or sin(t*.5)>.6 else null)
 	var sp=clampf(R.v.length()/18.,0.,1.)
-	o.position=pal_at+Vector3(0,sin(t*3.)*.09,0)
-	o.rotation=Vector3(sp*.3,pal_yaw+evo*9.*float(evo>.8),R.lean*-.3)
-	o.scale=Vector3.ONE*(1.+.12*sin(minf(1.,swing)*PI))*(1.2 if evo>0. and evo<.75 else 1.)*(.88 if show==3 else 1.)
-	var w=sin(t*11.)
-	var Z=Vector3.ZERO
-	if show==1:
-		o.put(0,Z,Vector3(.1*sp,0,0),Vector3(1.+w*.015,1.-w*.015,1.))
-		o.put(1,Vector3(0,.015*w,.05*sp-.12*swing_),Vector3(-.12-.5*swing_,sin(t*1.3)*.15,sin(t*2.)*.06))
-		for i in 2: o.put(2+i,Z,Vector3(-.4*sp-2.6*swing_,0,(1. if i else -1.)*(.5+.5*sp+.12*sin(t*7.+i))))
-		for i in 2: o.put(4+i)
-		o.put(6,Z,Vector3(.2,sin(t*6.)*.4,0))
-		o.put(7,Z,Vector3(-.12*sp,0,0))
-	elif show==2:
-		o.put(0,Vector3(0,.02*w,0),Vector3(.25*sp+.4*swing_,.5*sin(swing*PI),0))
-		o.put(1,Vector3(0,.02*w,.08*sp),Vector3(-.2*sp,sin(t*1.1)*.12,0))
-		o.put(2,Vector3(0,0,.05),Vector3(.5+.3*sp,0,-.5-.1*w))
-		o.put(3,Vector3(0,0,.05),Vector3(.5+.2*sin(t*3.)-3.4*sin(swing*PI)*.9,0,.35))
-		for i in 2: o.put(4+i,Vector3(0,.12,-.1*sp),Vector3(.7*sp+.25*sin(t*4.+i*2.5)+.2,0,0))
-		o.put(6,Z,Vector3(0,sin(t*5.)*.35,0))
-		o.put(7,Z,Vector3(.15+.12*sin(t*9.)-.3*sp,sin(t*6.)*.15,0))
+	o.position=pal_at+Vector3(0,sin(t*3.)*.07,0)
+	o.rotation=Vector3(sp*.22*float(evo<=0.),pal_yaw+(TAU*2.*smoothstep(.0,.55,q) if evo>0. else 0.),R.lean*-.3)
+	var happy=glad>0. or five>0. or evo>0. and q>.8
+	var hop=absf(sin(t*13.))*.16*float(glad>0. and f==null)
+	o.position.y+=hop
+	o.scale=Vector3.ONE*(1.+.10*sin(minf(1.,swing)*PI))
+	# 표정과 눈
+	o.shade("cell",1. if happy or pal_blink<0. else (2. if f!=null or swing>0. else (3. if R.stun>0. or R.state=="air" and R.airtime>1. else 0.)))
+	var g=(Basis(Vector3.UP,pal_yaw).inverse()*(eye_-pal_at-Vector3(0,[0.,.65,1.35,2.2][show],0))).normalized()
+	gaze=gaze.lerp(Vector2(g.x,-g.y),1.-exp(-real*8.))
+	o.shade("gaze",gaze*.9)
+	# 귀와 꼬리는 늦게 따라온다.
+	var pull=(Basis(Vector3.UP,pal_yaw).inverse()*(vel-R.v*.6))*.05+Vector3(0,-vel.y*.02,-sp*.7)
+	ear_v+=((pull.limit_length(1.)-ear)*90.-ear_v*8.)*minf(dt,.03)
+	ear=(ear+ear_v*minf(dt,.03)).limit_length(1.4)
+	pose_pal(o,show,sp,swing_,happy)
+	# 진화 장면: 빛 속의 그림자에서 뿔, 팔, 귀, 날개가 차례로 돋고 마지막에 자세를 잡는다.
+	if evo>0.:
+		var glow=Color("bff8ff")
+		if q<=.24:
+			o.shade("tint",Color(glow.r,glow.g,glow.b,smoothstep(0.,.10,q)))
+			o.scale*=1.-.55*smoothstep(.10,.24,q)
+		else:
+			o.shade("tint",Color(glow.r,glow.g,glow.b,1.-smoothstep(.78,.84,q)))
+			o.shade("flash",maxf(0.,1.-absf(q-.80)*14.))
+			o.scale*=lerpf(.45,1.,smoothstep(.24,.42,q))*(1.+.18*maxf(0.,1.-absf(q-.82)*9.))
+			var order=[[],[],[[10],[2,3],[8,9],[4,5],[6,7]],[[10],[2,3],[11,12,4,5],[6,9],[7,8]]][show]
+			for n in order.size():
+				var at_=.38+n*.075
+				var k=clampf((q-at_)/.06,0.,1.)
+				if n>=grown and q>at_:
+					grown=n+1
+					rings.append([pal_at+Vector3(0,.4+.35*show,0),Vector3.UP,0.,.35,2.2+.5*show,["ffe14a","7ff4ff","ff9ad0","ffffff","ffe14a"][n],.3])
+					game.audio.hit("zap",-15.,.8+.15*n)
+				var e=k*(1.+.35*sin(k*PI))
+				for i in order[n]: o.sk.set_bone_pose_scale(i,Vector3.ONE*maxf(.001,e))
+			if q>.80 and grown<9:
+				grown=9
+				game.stars(pal_at+Vector3(0,1.,0),16,Vector3.UP*.4)
+				game.burst(pal_at+Vector3(0,.4+.45*show,0)-(game.cam_at-pal_at).normalized()*(1.+.5*show),1.6+.7*show,Color("ffe14a"))
+				game.audio.hit("thunder",-9.,1.2)
+				game.shake=maxf(game.shake,.6)
+				glad=1.4
 	else:
-		var flap=sin(t*7.)
-		o.put(0,Vector3(0,.06*flap,0),Vector3(.3*sp,.0,0))
-		o.put(1,Vector3(0,.06*flap,.1*sp),Vector3(-.22*sp-.15*swing_,sin(t*1.1)*.12,0))
-		for i in 2: o.put(2+i,Vector3(0,.06*flap,0),Vector3(.35*sp-2.7*swing_,0,(1. if i else -1.)*(.55+.1*flap)))
-		for i in 2: o.put(4+i,Vector3(0,.06*flap,-.1*sp),Vector3(.55*sp+.15*sin(t*3.+i*2.),0,(1. if i else -1.)*.1))
-		o.put(6,Z,Vector3(0,sin(t*4.)*.3,0))
-		for i in 2: o.put(7+i,Vector3(0,.06*flap,0),Vector3(0,(1. if i else -1.)*(.25+.3*flap),(1. if i else -1.)*.22*flap))
-		o.put(9,Vector3(0,.06*flap,0),Vector3(0,0,t*.7),Vector3.ONE*(1.+.12*swing_))
-		if randf()<dt*9.: bolts.append([jag(pal_at+Vector3(randf_range(-1.4,1.4),randf_range(.4,3.),0),pal_at+Vector3(randf_range(-1.4,1.4),randf_range(.4,3.),0),.4),0.,.1,.05,"ffffff"])
+		o.shade("tint",Color(0,0,0,0))
+		o.shade("flash",0.)
+	if five>0. and five-dt<=.62 and five>.62:
+		var p=(pal_at+H.global_position)*.5+Vector3(0,[0.,1.05,1.5,1.9][show],0)
+		game.burst(p,.62,Color("ffe14a"))
+		game.shout("짝!","ffe14a",1.1)
+		game.audio.hit("land",-8.,1.7)
 	if game.mode!="play": return
 	if stage>1 and evo<=0.:
 		power-=dt
@@ -473,6 +623,47 @@ func pal(dt):
 	if wait<=0. and f!=null and evo<=0.:
 		wait=WAIT[stage]*(1. if f.k!="boss" else .85)
 		attack(f)
+
+func pose_pal(o,show,sp,swing_,happy):
+	var w=sin(t*11.)
+	var Z=Vector3.ZERO
+	var up=clampf(five*3.,0.,1.)*clampf((1.2-five)*6.,0.,1.)
+	var cheer=float(happy)*(.6+.4*sin(t*14.))
+	if evo>0. and 1.-evo/EVO>.78: cheer=1.
+	var e=ear
+	if show==1:
+		o.put(0,Z,Vector3(.1*sp,0,0),Vector3(1.+w*.015,1.-w*.02,1.+w*.015))
+		o.put(1,Vector3(0,.012*w,.03*sp-.10*swing_),Vector3(-.10-.45*swing_,sin(t*1.3)*.12,sin(t*2.)*.06),Vector3(1.-w*.01,1.+w*.012,1.))
+		for i in 2:
+			var s=1. if i else -1.
+			o.put(2+i,Z,Vector3(-.3*sp-2.2*swing_-2.4*maxf(up*float(i==0),cheer*.9),0,s*(.25+.4*sp+.12*sin(t*7.+i))))
+			o.put(8+i,Z,Vector3(e.z*1.1+.1*w*.4,0,s*(.10*sin(t*2.6+i)+.35*cheer-e.y*.5)-e.x*.8))
+		for i in 2: o.put(4+i)
+		o.put(6,Z,Vector3(.15-e.z*.2,sin(t*(6.+14.*float(happy)))*(.3+.4*cheer),0))
+		o.put(7,Z,Vector3(-.12*sp,0,0))
+		o.put(10,Z,Vector3(.05*w,0,0))
+	elif show==2:
+		o.put(0,Vector3(0,.012*w,0),Vector3(.22*sp+.35*swing_,.5*sin(swing*PI),0))
+		o.put(1,Vector3(0,.012*w,.05*sp),Vector3(-.2*sp,sin(t*1.1)*.12,0))
+		o.put(2,Vector3(0,0,0),Vector3(.35+.3*sp-2.5*maxf(up,cheer),0,-.25-.1*w))
+		o.put(3,Vector3(0,0,0),Vector3(.2+.15*sin(t*3.)-3.1*sin(swing*PI)*.9-2.3*cheer,0,.18))
+		for i in 2: o.put(4+i,Z,Vector3((.55*sp+.12)*(1. if i else -.5)+.18*sin(t*4.+i*2.5),0,(1. if i else -1.)*.06))
+		o.put(6,Z,Vector3(-e.z*.2,sin(t*(5.+10.*float(happy)))*.35,0))
+		o.put(7,Z,Vector3(.10+.12*sin(t*9.)+.5*(1.-sp),sin(t*6.)*.15,0))
+		for i in 2: o.put(8+i,Z,Vector3(e.z*.5,(1. if i else -1.)*.1*sin(t*3.),(1. if i else -1.)*(.10*sin(t*2.2+i)+.3*cheer-.35*float(stage==2 and power<8.)-e.y*.5)))
+		o.put(10)
+	else:
+		var flap=sin(t*7.)
+		var m=Vector3(0,.05*flap,0)
+		o.put(0,m,Vector3(.25*sp,.0,0),Vector3(1.+.012*w,1.,1.+.012*w))
+		o.put(1,m+Vector3(0,0,.06*sp),Vector3(-.22*sp-.15*swing_,sin(t*1.1)*.12,0))
+		for i in 2: o.put(2+i,m,Vector3(.25*sp-2.5*swing_-2.5*maxf(up*float(i==0),cheer),0,(1. if i else -1.)*(.10+.08*flap+.25*cheer)))
+		for i in 2: o.put(4+i,m,Vector3((.45*sp+.08)*(1. if i else .3)+.12*sin(t*3.+i*2.),0,(1. if i else -1.)*.05))
+		o.put(6,m,Vector3(0,sin(t*4.)*.3,0))
+		for i in 2: o.put(7+i,m,Vector3(0,(1. if i else -1.)*(.2+.3*flap),(1. if i else -1.)*(.2*flap+.25*cheer)))
+		o.put(9,m,Vector3(0,0,t*.7),Vector3.ONE*(1.+.12*swing_))
+		o.put(10,m)
+		for i in 2: o.put(11+i,m,Vector3(e.z*.4,0,(1. if i else -1.)*(.08*sin(t*2.)+.2*cheer)))
 
 func run(dt):
 	t+=dt
@@ -490,7 +681,7 @@ func run(dt):
 		s[0]+=s[1]*dt
 		if s[0].distance_to(game.rider.pos+Vector3(0,.7,0))<1.05: hurt_rider(s[0]-s[1]*.1)
 		if s[2]>s[3]+.05:
-			game.puff(s[0],8,Color("3a2478"),4.,.3)
+			game.ink(s[0],1.6)
 			rings.append([s[0]+Vector3(0,.15,0),Vector3.UP,0.,.4,2.2,"b08aff",.3])
 	shots=shots.filter(func(s): return s[2]<=s[3]+.05)
 	# 땅을 훑는 충격 고리는 뛰어넘어야 한다.

@@ -81,28 +81,28 @@ func run():
 	F.clear()
 	F.spawn_t=1e9
 	var k=F.kills
-	F.wake("blob",Vector3(12,0,20))
+	F.wake("box",Vector3(12,0,20))
 	ok("파트너가 알아서 몬스터를 물리친다",adv(12.,func(): return F.kills>k))
-	F.wake("crab",Vector3(0,0,22))
+	F.wake("kick",Vector3(0,0,22))
 	put(Vector3(0,.1,34),Vector3(0,0,-9),0.)
 	F.wait=99.
 	adv(.7)
 	r.spirit=100.
 	r.flip()
-	k=F.HP.crab
-	ok("질주로 들이받는다",adv(2.,func(): return F.foes.any(func(f): return f.k=="crab" and f.on and (f.hp<k or f.dead>0.))))
+	k=F.HP.kick
+	ok("질주로 들이받는다",adv(2.,func(): return F.foes.any(func(f): return f.k=="kick" and f.on and (f.hp<k or f.dead>0.))))
 	F.clear()
 	F.spawn_t=1e9
 	F.wait=99.
-	var b=F.wake("crab",Vector3(3,0,28))
+	var b=F.wake("kick",Vector3(3,0,28))
 	adv(.8)
 	put(b.p+Vector3(0,3.4,0),Vector3(0,-2,0),0.,Vector2.ZERO)
-	ok("위에서 밟고 튀어 오른다",adv(1.2,func(): return b.hp<7. and r.v.y>6.))
+	ok("위에서 밟고 튀어 오른다",adv(1.2,func(): return b.hp<6. and r.v.y>6.))
 	F.clear()
 	F.spawn_t=1e9
 	put(Vector3(12,.1,30),Vector3.ZERO,0.,Vector2.ZERO)
 	seen.erase("hurt")
-	b=F.wake("crab",Vector3(12,0,24))
+	b=F.wake("kick",Vector3(12,0,24))
 	F.wait=99.
 	F.gauge=100.
 	ok("가만히 있으면 부딪혀 튕겨 난다",adv(9.,func():
@@ -114,7 +114,7 @@ func run():
 		F.gauge=100.
 		a.auto=Vector2(0,-1)
 		a.press_pal()
-		adv(2.5)
+		adv(3.5)
 		ok("%s로 진화한다"%F.NAMES[n],F.stage==n and F.pals[n].visible)
 	put(Vector3(4,.1,36),Vector3.ZERO,0.,Vector2.ZERO)
 	F.kills=F.boss_due

@@ -4,7 +4,7 @@ const Town=preload("res://town.gd")
 const Rider=preload("res://rider.gd")
 const Hero=preload("res://hero.gd")
 const Kit=preload("res://kit.gd")
-const VERSION="v0.2"
+const VERSION="v0.3"
 var town
 var rider
 var hero
@@ -156,18 +156,20 @@ func make_fx():
 	fx_mesh.multimesh=MultiMesh.new()
 	fx_mesh.multimesh.transform_format=MultiMesh.TRANSFORM_3D
 	fx_mesh.multimesh.use_colors=true
-	var s=SphereMesh.new()
-	s.radius=.5
-	s.height=1.
-	s.radial_segments=8
-	s.rings=4
+	fx_mesh.multimesh.use_custom_data=true
+	var s=QuadMesh.new()
+	s.size=Vector2(2,2)
 	fx_mesh.multimesh.mesh=s
 	fx_mesh.multimesh.instance_count=130
 	fx_mesh.multimesh.visible_instance_count=0
+	fx_mesh.custom_aabb=AABB(Vector3(-500,-100,-500),Vector3(1000,400,1000))
+	var art=ShaderMaterial.new()
+	art.shader=load("res://fx.gdshader")
+	art.set_shader_parameter("art",load("res://art/fx.png"))
+	fx_mesh.material_override=art
 	var m=StandardMaterial3D.new()
 	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.vertex_color_use_as_albedo=true
-	fx_mesh.material_override=m
 	fx_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(fx_mesh)
 	trail_mesh.mesh=ImmediateMesh.new()
@@ -193,18 +195,25 @@ func make_fx():
 	shade.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(shade)
 
+# 손그림 효과 [자리, 빠르기, 나이, 수명, 크기, 색, 줄(0 연기 1 터짐 2 조각 3 먹물), 칸, 돌기]
+func fling(o,v,life,size,col,row,at=0,turn=0.):
+	if fx.size()>=130: fx.pop_front()
+	fx.append([o,v,0.,life,size,col,row,at,turn if turn!=0. else randf()*TAU])
 func puff(o,n,col,speed=2.,size=.2,life=.45,up=1.):
-	for i in n:
-		if fx.size()>=130: fx.pop_front()
-		var a=Vector3(randf_range(-1,1),randf_range(-.2,1)*up,randf_range(-1,1))
-		fx.append([o+a*.1,a*speed,0.,life*randf_range(.7,1.2),size*randf_range(.6,1.2),col])
-
+	for i in mini(n,14):
+		var a=Vector3(randf_range(-1,1),randf_range(-.1,1)*up,randf_range(-1,1))
+		fling(o+a*.12,a*speed,life*randf_range(.8,1.3),size*randf_range(.8,1.5),col,0)
+func burst(o,size,col=Color.WHITE): fling(o,Vector3.ZERO,.26,size,col,1)
+func ink(o,size):
+	fling(o,Vector3.ZERO,.42,size,Color("6a3fd0"),3)
+	for i in 5: fling(o,Vector3(randf_range(-1,1),randf_range(.2,1.2),randf_range(-1,1))*size*2.2,.5,size*.13,Color("8a5fe8"),2,3)
+func spark(o,n,col):
+	for i in n: fling(o,Vector3(0,.6,0),.5,.22,col,2,1,.001)
 func stars(o,n,dir):
 	# 맞은 자리에서 튀는 조각
 	for i in n:
-		if fx.size()>=130: fx.pop_front()
 		var a=(Vector3(randf_range(-1,1),randf_range(-.6,1),randf_range(-1,1)).normalized()+dir*.6)
-		fx.append([o,a*randf_range(6,14),0.,randf_range(.2,.4),randf_range(.12,.26),Color(["ffe14a","ffffff","ff9ad0","7ff4ff"][i%4])])
+		fling(o,a*randf_range(6,14),randf_range(.25,.5),randf_range(.14,.30),Color(["ffe14a","ffffff","ff9ad0","7ff4ff"][i%4]),2,[0,2,4,6][i%4])
 
 func pop(o,s,col,big=1.):
 	pops.append([o,s,0.,col,big,false])
@@ -247,6 +256,7 @@ func on_did(what,data):
 			base=0
 			buzz(120)
 			hero.play("hit")
+			hero.sting=.8
 			puff(rider.pos+Vector3(0,.7,0),12,Color("b08aff"),5.,.26)
 		"rail":
 			combo.append(data+" 타기")
@@ -341,6 +351,7 @@ func step(real):
 	watch(real,delta)
 	tally(real)
 	draw_fx(delta)
+	neon(delta)
 	audio.run(real)
 	speed_watch(real)
 	hud.queue_redraw()
@@ -360,6 +371,8 @@ func speed_watch(delta):
 	if slow>2.5:
 		fine=false
 		sun.shadow_enabled=false
+		town.puddles.visible=false
+		Kit.CEL.set_shader_parameter("wet",0.)
 		sun.light_energy*=2.6   # 그림자를 끄면 이 렌더러의 빛 세기가 달라진다
 		get_viewport().msaa_3d=Viewport.MSAA_DISABLED
 		if get_window().size.x*get_window().size.y>1.2e6: get_viewport().scaling_3d_scale=.75
@@ -449,8 +462,8 @@ func watch(real,delta):
 		var back=clampf(1.35-absf(d)/PI*1.5,.12,1.)
 		yaw+=d*(1.-exp(-delta*2.6*back))
 		pitch=lerpf(pitch,clampf(.17-v.y*.012,.03,.5),1.-exp(-delta*1.8))
-	dist=lerpf(dist,4.1+sp*.075+float(rider.state!="ground")*.5+(1.5 if fight.stage==3 else 0.),1.-exp(-delta*3.))
-	var o=rider.pos+Vector3(0,1.1,0)+(rider.n*1.1 if rider.on_wall() else Vector3.ZERO)
+	dist=lerpf(dist,3.7+sp*.075+float(rider.state!="ground")*.5+(1.5 if fight.stage==3 else 0.),1.-exp(-delta*3.))
+	var o=rider.pos+Vector3(0,1.02,0)+(rider.n*1.1 if rider.on_wall() else Vector3.ZERO)
 	cam_target=cam_target.lerp(o,1.-exp(-delta*14.)) if cam_target.distance_to(o)<9. else o
 	var dirv=Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
 	var far_=dist
@@ -463,10 +476,10 @@ func watch(real,delta):
 	cam.fov=lerpf(cam.fov,(74. if port else 62.)+clampf(sp-6.,0.,18.)*1.45+(9. if rider.boost>0. else 0.),1.-exp(-delta*5.))
 	if fight.evo>0.:
 		# 진화 장면: 앞으로 돌아가 파트너를 잡는다.
-		var q=sin(clampf(fight.evo/1.7,0.,1.)*PI)
+		var q=smoothstep(0.,.16,1.-fight.evo/fight.EVO)*smoothstep(0.,.12,fight.evo/fight.EVO)
 		var o2=fight.pal_at+Vector3(0,[0.,.6,1.1,1.75][fight.stage],0)
-		var a=yaw+PI*.8*q
-		var at_=from.lerp(o2+Vector3(sin(a),.12,cos(a))*[0.,3.,4.4,7.2][fight.stage]*(1.35 if hud.size.y>hud.size.x else 1.),q)
+		var a=yaw+PI*(.55+.5*(1.-fight.evo/fight.EVO))*q
+		var at_=from.lerp(o2+Vector3(sin(a),.12,cos(a))*[0.,3.,4.4,7.2][fight.stage]*(1.35 if hud.size.y>hud.size.x else 1.)*(1.15-.3*smoothstep(.2,.9,1.-fight.evo/fight.EVO)),q)
 		cam.look_at_from_position(at_,(cam_target+Vector3(0,.15,0)).lerp(o2,q))
 		from=at_
 	cam.rotate_object_local(Vector3.FORWARD,rider.lean*.05)
@@ -494,6 +507,7 @@ func tally(delta):
 		score+=win
 		if win>best: best=win
 		last=[win,combo.size(),0.]
+		if combo.size()>=5: fight.high_five()
 		if combo.size()>=4: shout(["좋았어!","끝내준다!","신들렸다!"][mini(2,int(combo.size()/4)-1)],"ffd257",1.5)
 		combo.clear()
 		base=0
@@ -510,8 +524,37 @@ func draw_fx(delta):
 	mm.visible_instance_count=fx.size()
 	for i in fx.size():
 		var f=fx[i]
-		mm.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ONE*f[4]*(1.-f[2]/f[3])),f[0]))
+		var k=f[2]/f[3]
+		var size=f[4]*(1.+.25*k if f[6]!=2 else 1.-k*k)
+		mm.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ONE*size),f[0]))
 		mm.set_instance_color(i,f[5])
+		mm.set_instance_custom_data(i,Color(f[6]*8+(mini(7,int(k*8.)) if f[6]!=2 else f[7]),f[8]+(f[2]*6. if f[6]==2 else 0.),0,0))
+
+# 가장 가까운 네온이 주인공과 파트너의 둘레에 비친다.
+var lamp_t=0.
+var rim=Color(0,0,0,0)
+var rim_goal=Color(0,0,0,0)
+var rim_at=Vector3.ZERO
+func neon(delta):
+	lamp_t-=delta
+	if lamp_t<=0.:
+		lamp_t=.12
+		var best=0.
+		rim_goal=Color(.55,.75,1.,.35)
+		for g in town.glowing:
+			var d=g[0].distance_to(rider.pos)
+			var k=g[3]*clampf(1.6-d/(g[1]+5.),0.,1.)
+			if k>best:
+				best=k
+				rim_goal=Color(g[2].r,g[2].g,g[2].b,clampf(k*1.5,.35,1.))
+				rim_to=g[0]+Vector3(0,2.6,0)
+		if best<=0.: rim_to=rider.pos+Vector3(6,9,-20)
+	rim=rim.lerp(rim_goal,1.-exp(-delta*7.))
+	rim_at=rim_at.lerp(rim_to,1.-exp(-delta*7.))
+	for o in [hero.doll,fight.pals[fight.stage]]:
+		o.shade("rim",rim)
+		o.shade("rim_at",rim_at)
+var rim_to=Vector3.ZERO
 
 func press_jump():
 	if mode=="title": return start()

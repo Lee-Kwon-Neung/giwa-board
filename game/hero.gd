@@ -21,7 +21,7 @@ var act_w=0.
 var facing=0.     # 0이면 옆, 1이면 앞을 본다
 var hands=[Vector3.ZERO,Vector3.ZERO]
 var roll_w=0.
-const LOOK={"skin":"ffc79c","hair":"ff6a94","style":"spiky","top":"f8f8ff","sleeve":"2fa8e8","cuff":"ffe14a","hem":"ffe14a","hood":"2fa8e8","bottom":"333a6a","ankle":"ffe14a","shoe":"ff4a6a","shoe2":"ffffff","phones":"ffe14a","glove":"333a6a","face":0,"big":1.18}
+const LOOK={"skin":"ffc79c","hair":"ff6a94","style":"hero","lively":true,"wear":"jacket","top":"2f7fe8","hood":"f4f6ff","hem":"20285a","tee":"f8f8ff","bottom":"2c3364","legs":"pants","ankle":"20285a","shoe":"ff4a6a","shoe2":"ffffff","sole":"f4f6ff","phones":"ffc83a","glove":"20285a","neon":"7ff4ff","emblem":"ffe14a","face":0}
 
 func part(f,parent):
 	var k=Kit.new()
@@ -57,9 +57,9 @@ func _ready():
 		for i in 9: k.ball(Vector3(sin(i*2.)*.1,.05,.35+i*.2),.2-.019*i,["7ff4ff","ffffff","5fa8ff"][i%3],9,7,5),board)
 	flame.visible=false
 	add_child(doll)
-	doll.dress(LOOK)
-	# 허리에 묶은 겉옷 소매
-	for q in [[Vector3(-.13,-.02,.1),.05,6,"ff5fa8",.085],[Vector3(-.13,-.02,-.1),.05,6,"ff5fa8",.085],[Vector3(-.15,.0,0.),.1,4,"ff5fa8",.085]]:
+	doll.dress(LOOK,true,false)
+	# 허리에 단 끈 두 줄
+	for q in [[Vector3(-.12,.05,.09),.022,7,"ffe14a",.075],[Vector3(-.12,.05,-.09),.022,7,"ffe14a",.075]]:
 		var m=MeshInstance3D.new()
 		m.mesh=ImmediateMesh.new()
 		m.top_level=true
@@ -140,14 +140,14 @@ func pose(dt,r):
 	j.resize(18)
 	var forward=.12+low*.75+(.2 if push>=0. else 0.)+(.35 if r.boost>0. else 0.)
 	var side=Vector3(sin(-tip)*0.,0,0)
-	var hp=Vector3(-.05-low*.22,L.thigh+L.shin+.13-low*1.05+bump+lift*.55,.03)
+	var hp=Vector3(-.05-low*.22,L.thigh+L.shin+.135-low*.80+bump+lift*.55,.03)
 	hp+=Basis(Vector3.FORWARD,-tip)*Vector3(0,hp.y,0)-Vector3(0,hp.y,0)
 	j[J.PELVIS]=hp
 	var spine=B*Vector3(sin(forward),cos(forward),0)
 	spine=(spine+Vector3(sin(tip)*.55,0,0)).normalized()
 	j[J.SPINE]=hp+spine*L.spine*.5
 	j[J.NECK]=hp+spine*L.spine
-	j[J.HEAD]=j[J.NECK]+(spine+Vector3.UP*1.1).normalized()*.09
+	j[J.HEAD]=j[J.NECK]+(spine+Vector3.UP*1.1).normalized()*.04
 	var right=B*Vector3(0,0,1)
 	var cr=Basis(Vector3.UP,.25*(1.-facing))*right
 	for i in 2: j[[J.UL,J.UR][i]]=j[J.NECK]-spine*.045+cr*L.shoulder*(-1. if i==0 else 1.)
@@ -168,6 +168,7 @@ func pose(dt,r):
 			elif r.v.y>0.: g=cr*z*.36+Vector3(0,.34,0)+fr*.1
 			else: g=cr*z*.48+Vector3(0,.16+.05*sin(t*16.+i*2.),0)
 		elif fast>.55: g=-fr*(.16+.1*fast)+cr*z*.32+Vector3(0,-.12+.03*sin(t*13.+i*2.),0)
+		if high>0. and (i==0)==(high_side<0.): g=fr*.15+cr*z*.22+Vector3(0,.36,0)
 		hands[i]=hands[i].lerp(g,1.-exp(-dt*13.))
 		var u=j[[J.UL,J.UR][i]]
 		var e=knee(u,u+hands[i],L.arm,L.fore,-fr*.7+Vector3(0,-.6,0)+cr*z*.35)
@@ -180,7 +181,7 @@ func pose(dt,r):
 		if act_t>end: act=""
 		act_w=move_toward(act_w,0. if act=="" or act_t>end-.16 else 1.,dt*9.)
 		if act!="":
-			var c=Doll.clip(act,act_t)
+			var c=Doll.fit(Doll.clip(act,act_t))
 			var A=Basis(Vector3.UP,PI*.42+turn*.4)
 			for i in range(J.SPINE,J.WR+1): j[i]=j[i].lerp(hp+A*(c[i]-c[0]),act_w*(.55 if i<4 else .95))
 	else: act_w=move_toward(act_w,0.,dt*8.)
@@ -189,7 +190,7 @@ func pose(dt,r):
 	var hside=Basis(Vector3.UP,facing*.7+turn*.7)*Vector3(0,0,1)
 	for i in 2:
 		var z=-1. if i==0 else 1.
-		var h=hp+hside*z*.09+Vector3(0,-.03,0)
+		var h=hp+hside*z*.085+Vector3(0,-.03,0)
 		j[[J.HL,J.HR][i]]=h
 		var f=bb*Vector3(-.0,0.,z*(.3 if i==0 else .33))
 		var toe=bb.basis*Basis(Vector3.UP,(.55 if i==0 else -.12)+facing*.5*float(i==0))*Vector3(.13,0,0)
@@ -202,7 +203,7 @@ func pose(dt,r):
 			var g=Vector3(.3,.07+.36*smoothstep(.55,.82,p)*(1.-smoothstep(.82,1.,p))+.1*(1.-smoothstep(0.,.2,p)),lerpf(-.42,.72,sweep))
 			f=f.lerp(g,w)
 			toe=toe.lerp(Vector3(.0,-.05-.1*smoothstep(.4,.7,p),-.14),w)
-		var e=knee(h,f+Vector3(0,.07,0),L.thigh,L.shin,Basis(Vector3.UP,facing*.7)*Vector3(1,.15,z*.45))
+		var e=knee(h,f+Vector3(0,.10,0),L.thigh,L.shin,Basis(Vector3.UP,facing*.7)*Vector3(1,.15,z*.45))
 		j[[J.KL,J.KR][i]]=e[0]
 		j[[J.AL,J.AR][i]]=e[1]
 		j[[J.BL,J.BR][i]]=e[1]+toe
@@ -211,11 +212,47 @@ func pose(dt,r):
 	blink-=dt
 	if blink<-.12: blink=randf_range(1.6,4.)
 	shout-=dt
-	doll.shade("cell",2. if shout>0. else (1. if blink<0. else (3. if air or r.boost>0. else 0.)))
+	glad-=dt
+	high-=dt
+	sting-=dt
+	# 표정: 0 보통 1 깜빡 2 외침 3 눈웃음 4 이 악물기 5 놀람 6 아픔 7 장난 웃음 8 집중 9 감탄
+	var e=0
+	if sting>0.: e=6
+	elif shout>0.: e=2
+	elif r.boost>0.: e=4
+	elif glad>0.: e=3
+	elif r.spin>0.: e=7
+	elif air and r.v.y<-13.: e=5
+	elif air and r.airtime>.7: e=9
+	elif rail or wall: e=7
+	elif blink<0.: e=1
+	elif fast>.75: e=8
+	doll.shade("cell",float(e))
+	doll.shade("iris",1. if e==5 else 0.)
+	# 눈동자는 보는 곳을 따라간다.
+	var g=Vector2(sin(t*.7)*.25,0.)
+	if gaze_at!=null:
+		var q=(global_transform*Transform3D(Basis(doll.sk.get_bone_pose_rotation(Doll.HEAD)),doll.sk.get_bone_pose_position(Doll.HEAD))).affine_inverse()*gaze_at
+		if q.x>.1: g=Vector2(q.z,-q.y).normalized()*minf(1.,Vector2(q.z,q.y).length()/q.x)
+	gaze=gaze.lerp(g,1.-exp(-dt*9.))
+	doll.shade("gaze",gaze)
+	# 머리카락: 달리면 뒤로 눕고, 떨어지면 위로 뜨고, 흔들린다.
+	var wind=(global_basis.inverse()*r.v)*-.030
+	wind.y=clampf(wind.y,-.35,.6)
+	var want_=wind.limit_length(.62)+Vector3(sin(t*13.),sin(t*9.)*.5,sin(t*11.))*.045*(.3+fast)
+	hair_v+=((want_-doll.sway)*130.-hair_v*11.)*minf(dt,.03)
+	doll.sway=(doll.sway+hair_v*minf(dt,.03)).limit_length(.8)
 	flame.visible=r.boost>0. or (air and not r.twice and r.v.y>0.)
 	flame.scale=Vector3(1.,1.,1.4+sin(t*47.)*.35) if r.boost>0. else Vector3.ONE*.7
 	hip_at=doll.global_transform*Transform3D(Basis(doll.sk.get_bone_pose_rotation(0)),hp)
 var front=false
+var glad=0.
+var high=0.
+var high_side=1.
+var sting=0.
+var gaze=Vector2.ZERO
+var gaze_at=null
+var hair_v=Vector3.ZERO
 var hip_at=Transform3D.IDENTITY
 
 func flutter(dt,cam,vel):

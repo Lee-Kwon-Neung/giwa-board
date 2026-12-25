@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""주인공과 파트너의 표정 그림: python tools/faces.py  (cairocffi)
+game/art/faces.png 2048x2048. 위 세 줄은 512칸 12개(주인공 표정 10, 눈동자 2), 맨 아랫줄은 256칸 16개(파트너 셋의 표정 4개씩과 눈동자).
+눈동자는 따로 그려 두고 셰이더가 흰자 안에서 움직인다."""
+import cairocffi as cr, os, math
+OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','game','art','faces.png')
+sf=cr.ImageSurface(cr.FORMAT_ARGB32,2048,2048); c=cr.Context(sf); c.set_line_cap(cr.LINE_CAP_ROUND); c.set_line_join(cr.LINE_JOIN_ROUND)
+INK='1c1228'
+def col(h,a=1.): c.set_source_rgba(*[int(h[i:i+2],16)/255 for i in (0,2,4)],a)
+def path(p,close=False):
+    """부드러운 곡선으로 점을 잇는다"""
+    n=len(p); c.move_to(*p[0]); g=lambda i: p[i%n] if close else p[max(0,min(n-1,i))]
+    for i in range(n if close else n-1):
+        a,b,d,e=g(i-1),g(i),g(i+1),g(i+2); c.curve_to(b[0]+(d[0]-a[0])/6,b[1]+(d[1]-a[1])/6,d[0]-(e[0]-b[0])/6,d[1]-(e[1]-b[1])/6,*d)
+    if close: c.close_path()
+def fill(p,h,a=1.): path(p,True); col(h,a); c.fill()
+def brush(p,w,h=INK):
+    """붓처럼 가운데가 굵고 끝이 가는 선"""
+    q=[]; n=len(p); N=40
+    def at(t):
+        t*=n-1; i=min(int(t),n-2); u=t-i; g=lambda k:p[max(0,min(n-1,k))]; a,b,d,e=g(i-1),g(i),g(i+1),g(i+2); return tuple(.5*(2*b[k]+(d[k]-a[k])*u+(2*a[k]-5*b[k]+4*d[k]-e[k])*u*u+(3*b[k]-a[k]-3*d[k]+e[k])*u**3) for k in (0,1))
+    P=[at(i/N) for i in range(N+1)]; L=[]; R=[]
+    for i,(x,y) in enumerate(P):
+        x0,y0=P[max(0,i-1)]; x1,y1=P[min(N,i+1)]; l=math.hypot(x1-x0,y1-y0) or 1; k=w*.5*(.22+.78*math.sin(math.pi*min(1,max(0,i/N)))**.55); nx,ny=-(y1-y0)/l*k,(x1-x0)/l*k; L.append((x+nx,y+ny)); R.append((x-nx,y-ny))
+    c.move_to(*L[0]); [c.line_to(*q) for q in L[1:]+R[::-1]]; c.close_path(); col(h); c.fill()
+def oval(x,y,a,b,h,al=1.): c.save(); c.translate(x,y); c.scale(a,b); c.arc(0,0,1,0,2*math.pi); c.restore(); col(h,al); c.fill()
+def cell(i,small=False):
+    c.identity_matrix(); c.reset_clip()
+    s=256 if small else 512; x=(i%(8 if small else 4))*s; y=1536+(i//8)*256 if small else (i//4)*512; c.rectangle(x,y,s,s); c.clip(); c.translate(x,y); c.scale(s,s)
+# --- 주인공. 0 보통 1 깜빡 2 외침 3 신남(눈웃음) 4 이 악물기 5 놀람 6 아픔 7 장난 웃음 8 집중 9 감탄(반짝)
+def eye(s,t,b,kind,slant=0.):
+    X=lambda q:.5+s*q
+    lid=[(X(.075),t+.075+slant),(X(.125),t+.012+slant*.5),(X(.215),t-.012-slant*.4),(X(.305),t+.045-slant)]
+    fill([(X(.085),t+.07+slant),(X(.13),t+.015+slant*.5),(X(.215),t-.005-slant*.4),(X(.292),t+.045-slant),(X(.288),b-.05),(X(.235),b-.004),(X(.15),b),(X(.095),b-.05)],'ffffff')
+    if kind!='wide': fill([(X(.09),t+.066+slant),(X(.13),t+.018+slant*.5),(X(.215),t-.002-slant*.4),(X(.288),t+.044-slant),(X(.285),t+.07-slant),(X(.21),t+.036-slant*.4),(X(.135),t+.05+slant*.5)],'c9d2f2')
+    brush(lid,.040); brush([(X(.282),t+.03-slant),(X(.325),t+.012-slant),(X(.345),t-.012-slant)],.024); brush([(X(.14),b+.006),(X(.19),b+.012),(X(.25),b+.002)],.011)
+for k in range(10):
+    cell(k); sh=[0,0,-.03,-.012,.012,-.055,.0,-.01,.02,-.04][k]
+    for s in (-1,1):
+        X=lambda q:.5+s*q
+        if k in (0,2,4,5,7,8,9):
+            t,b,sl={0:(.375,.600,0),2:(.355,.605,.0),4:(.405,.590,-.022),5:(.330,.625,.0),7:(.392 if s>0 else .372,.598,-.01),8:(.408,.592,-.026),9:(.342,.615,.0)}[k]; eye(s,t,b,'wide' if k in (5,9) else '',-sl)
+        elif k==1: brush([(X(.08),.505),(X(.15),.545),(X(.23),.55),(X(.31),.515)],.034); brush([(X(.29),.53),(X(.335),.545)],.018)
+        elif k==3: brush([(X(.075),.545),(X(.13),.468),(X(.2),.44),(X(.27),.465),(X(.32),.54)],.042); brush([(X(.13),.575),(X(.2),.555),(X(.26),.572)],.012)
+        elif k==6: brush([(X(.31),.42),(X(.2),.48),(X(.1),.505)],.036); brush([(X(.31),.585),(X(.2),.53),(X(.1),.505)],.036)
+        # 눈썹
+        B={0:[(.075,.325),(.18,.272),(.32,.305)],1:[(.075,.34),(.18,.29),(.32,.32)],2:[(.055,.325),(.17,.262),(.325,.225)],3:[(.08,.29),(.19,.235),(.32,.28)],4:[(.045,.385),(.16,.325),(.325,.265)],5:[(.09,.235),(.2,.185),(.32,.23)],6:[(.07,.33),(.18,.33),(.31,.385)],7:[(.07,.33 if s>0 else .27),(.18,.285 if s>0 else .205),(.32,.32 if s>0 else .255)],8:[(.045,.38),(.17,.33),(.325,.285)],9:[(.08,.25),(.19,.2),(.32,.24)]}[k]
+        brush([(X(a),y) for a,y in B],.044,'a83258')
+        if k in (3,7,9): 
+            for d in (0,.03,.06): brush([(X(.25+d),.655),(X(.235+d),.69)],.010,'ff7d86')
+        elif k in (0,1,2,5): oval(X(.28),.665,.05,.024,'ff9a94',.55)
+    brush([(.494,.655),(.506,.668),(.522,.662)],.013,'9a4a48')
+    if k in (0,1): brush([(.415,.755),(.47,.785),(.54,.782),(.605,.745)],.022)
+    elif k==8: brush([(.43,.775),(.5,.768),(.575,.778)],.022)
+    elif k==7: fill([(.41,.745),(.52,.768),(.635,.715),(.60,.815),(.51,.845),(.44,.815)],INK); fill([(.425,.758),(.52,.782),(.62,.734),(.61,.765),(.52,.806),(.435,.785)],'ffffff')
+    elif k==4:
+        fill([(.375,.735),(.5,.748),(.625,.735),(.635,.80),(.61,.858),(.5,.868),(.39,.858),(.365,.80)],INK); fill([(.39,.75),(.5,.763),(.61,.75),(.618,.80),(.597,.843),(.5,.852),(.403,.843),(.382,.80)],'ffffff'); brush([(.385,.80),(.5,.812),(.615,.80)],.014); [brush([(x,.757),(x,.848)],.011) for x in (.44,.5,.56)]
+    elif k==6: brush([(.40,.80),(.44,.765),(.48,.805),(.52,.765),(.56,.805),(.60,.77)],.026)
+    elif k==5: oval(.5,.80,.055,.075,INK); oval(.5,.825,.036,.04,'e0566a')
+    else:
+        w,h={2:(.125,.185),3:(.135,.15),9:(.10,.13)}[k]; y=.725
+        fill([(.5-w,y+.005),(.5-w*.5,y-.008),(.5,y+.006),(.5+w*.5,y-.008),(.5+w,y+.005),(.5+w*.78,y+h*.68),(.5,y+h),(.5-w*.78,y+h*.68)],INK); fill([(.5-w*.88,y+.012),(.5,y+.016),(.5+w*.88,y+.012),(.5+w*.8,y+.045),(.5,y+.05),(.5-w*.8,y+.045)],'ffffff'); fill([(.5-w*.55,y+h*.78),(.5-w*.2,y+h*.56),(.5+w*.2,y+h*.56),(.5+w*.55,y+h*.78),(.5,y+h*.93)],'f0607a')
+    if k==6: c.save(); fill([(.80,.36),(.775,.43),(.80,.47),(.825,.43)],'8fe4ff'); c.restore()
+def iris(x,y,r,a,b,d,k=1.35):
+    oval(x,y,r,r*k,INK); oval(x,y+.004,r*.84,r*k*.86,a); oval(x,y+r*.62,r*.60,r*.58,b); oval(x,y-.002,r*.42,r*k*.46,INK); c.save(); oval(x,y-r*k*.5,r*.80,r*.52,d,.75); c.restore(); oval(x+r*.36,y-r*.62,r*.33,r*.42,'ffffff'); oval(x-r*.40,y+r*.55,r*.17,r*.19,'ffffff')
+cell(10); [iris(.5+s*.188,.49,.076,'1f9be8','7ff0ff','15306e') for s in (-1,1)]
+cell(11); [iris(.5+s*.190,.485,.050,'1f9be8','7ff0ff','15306e') for s in (-1,1)]
+# --- 파트너: 0 보통 1 눈웃음 2 화남 3 놀람, 눈동자는 12~14번 칸
+def pal(k,e,lash,w,h,gap,y0,mouth):
+    for s in (-1,1):
+        X=lambda q:.5+s*q
+        if e==1: brush([(X(gap-w*.9),y0+.04),(X(gap-w*.4),y0-h*.55),(X(gap+w*.4),y0-h*.55),(X(gap+w*.95),y0+.04)],.05)
+        else:
+            H=h*(1.12 if e==3 else 1.); cut=.34 if e==2 or k>0 and e==0 else 0.
+            oval(X(gap),y0,w+.022,H+.022,INK); oval(X(gap),y0,w,H,'ffffff')
+            if cut: q=cut*(1.25 if e==2 else .8); c.save(); c.rectangle(0,0,1,1); c.clip(); fill([(X(gap-w*1.25),y0-H*(.62-q)),(X(gap),y0-H*(.80-q*.35)),(X(gap+w*1.25),y0-H*1.0),(X(gap+w*1.3),y0-H*1.35),(X(gap-w*1.25),y0-H*1.35)],lash); brush([(X(gap-w*1.2),y0-H*(.60-q)),(X(gap),y0-H*(.78-q*.35)),(X(gap+w*1.25),y0-H*.98)],.045); c.restore()
+        if k<2: oval(X(gap+w*1.25),y0+h*1.18,.052,.030,'ff8fae',.8)
+    y=y0+h*1.25
+    if e==1 or e==3: fill([(.5-mouth,y),(.5,y+.02),(.5+mouth,y),(.5+mouth*.7,y+.11),(.5,y+.145),(.5-mouth*.7,y+.11)],INK); fill([(.5-mouth*.5,y+.10),(.5,y+.07),(.5+mouth*.5,y+.10),(.5,y+.13)],'ff6a86'); fill([(.5+mouth*.35,y+.012),(.5+mouth*.75,y+.006),(.5+mouth*.52,y+.062)],'ffffff')
+    elif e==2: fill([(.5-mouth*1.1,y+.02),(.5,y),(.5+mouth*1.1,y+.02),(.5+mouth*1.0,y+.09),(.5,y+.10),(.5-mouth*1.0,y+.09)],INK); fill([(.5-mouth*.95,y+.03),(.5,y+.014),(.5+mouth*.95,y+.03),(.5+mouth*.88,y+.078),(.5,y+.086),(.5-mouth*.88,y+.078)],'ffffff'); [brush([(.5+x*mouth,y+.02),(.5+x*mouth,y+.09)],.014) for x in (-.5,0,.5)]
+    else: brush([(.5-mouth,y+.012),(.5-mouth*.45,y+.05),(.5,y+.018),(.5+mouth*.45,y+.05),(.5+mouth,y+.012)],.028); fill([(.5+mouth*.2,y+.036),(.5+mouth*.62,y+.036),(.5+mouth*.4,y+.085)],'ffffff')
+P=[('3fd8bc',.118,.150,.215,.455,.10),('2ab8b4',.112,.118,.205,.46,.13),('2a6fd0',.105,.095,.195,.47,.15)]
+for k,(lash,w,h,gap,y0,m) in enumerate(P):
+    for e in range(4): cell(k*4+e,True); pal(k,e,lash,w,h,gap,y0,m)
+    cell(12+k,True); [iris(.5+s*gap,y0+.01,w*(.74-.06*k),['ff5a7a','ff4a6a','ffb01a'][k],['ffc0a0','ffb08a','fff0a0'][k],['8a1a4a','7a1240','a84a10'][k],h/w*.98) for s in (-1,1)]
+sf.write_to_png(OUT); print('ok')

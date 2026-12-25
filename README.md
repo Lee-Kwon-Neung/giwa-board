@@ -1,6 +1,6 @@
 # 기와보드 (Giwa Board)
 
-**v0.2** 네온 켜진 한국 동네 번개동을 스케이트보드로 누비며, 파트너 도깨비와 함께 몬스터를 물리치는 3D 게임. 길, 벽, 옥상, 난간, 전깃줄, 하늘의 네온 노선까지 모두 탄다.
+**v0.3** 네온 켜진 한국 동네 번개동을 스케이트보드로 누비며, 파트너 도깨비와 함께 몬스터를 물리치는 3D 게임. 길, 벽, 옥상, 난간, 전깃줄, 하늘의 네온 노선까지 모두 탄다.
 
 ## 조작
 
@@ -28,7 +28,7 @@ node tools/lan.cjs
 
 build 폴더의 파일을 Tomcat webapps/giwa에 넣는다. 주소는 /giwa/ 이고 듀오 오락실에서도 열린다.
 
-간판과 얼굴은 `python tools/atlas.py`, 사람 동작은 `python tools/moves.py`, 음악과 효과음은 `python tools/sound.py`로 다시 만든다. 나머지 모양은 모두 게임 안에서 코드로 짓는다.
+간판은 `python tools/atlas.py`, 몸은 `python tools/shapes.py`, 표정은 `python tools/faces.py`, 효과 그림은 `python tools/fxart.py`, 사람 동작은 `python tools/moves.py`, 음악과 효과음은 `python tools/sound.py`로 다시 만든다. 나머지 모양은 모두 게임 안에서 코드로 짓는다.
 
 ## 출처
 

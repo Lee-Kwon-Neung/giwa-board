@@ -143,12 +143,12 @@ func partner():
 		txt(BIG,a+Vector2(w*.5,-12*u),"먹통대왕",18,PAPER,8)
 	# 진화 장면
 	if F.evo>0.:
-		var k=clampf(minf(F.evo*4.,(1.7-F.evo)*6.),0.,1.)
+		var k=clampf(minf(F.evo*4.,(F.EVO-F.evo)*6.),0.,1.)
 		var h=size.y*.11*k
 		draw_rect(Rect2(0,0,size.x,h),INK)
 		draw_rect(Rect2(0,size.y-h,size.x,h),INK)
-		if F.evo<1.:
-			var z=1.+maxf(0.,F.evo-.8)*5.
+		if F.evo<.62:
+			var z=1.+maxf(0.,F.evo-.5)*6.
 			draw_set_transform(Vector2(size.x*.5,size.y*.8),-.05,Vector2.ONE*z)
 			txt(BIG,Vector2(3*u,4*u),name_+"!",56,CYAN,14)
 			txt(BIG,Vector2.ZERO,name_+"!",56,Color.WHITE,10)

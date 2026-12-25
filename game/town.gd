@@ -24,10 +24,12 @@ var k
 var thin=Kit.new()   # 전선처럼 가는 것: 그림자를 만들지 않는다
 var glowing=[]       # 바닥 불빛 [자리, 반지름, 색, 세기]
 var train
+var puddles
 var r_=RandomNumberGenerator.new()
 
 func start(): k=Kit.new()
 func finish():
+	collect()
 	add_child(k.node())
 	for q in [[k.solid,body],[k.tiles,roofs]]:
 		if q[0].size()==0: continue
@@ -36,6 +38,55 @@ func finish():
 		var o=CollisionShape3D.new()
 		o.shape=s
 		q[1].add_child(o)
+
+# 빛나는 면을 바닥 아래로 뒤집어 모은다. 젖은 바닥에 비친다.
+var wet={"p":PackedVector3Array(),"c":PackedColorArray(),"uv":PackedVector2Array(),"b":PackedVector2Array()}
+func collect():
+	for i in range(0,k.p.size(),3):
+		var q=int(k.col[i].a*32.+.5)
+		if not q in [7,9,15,19]: continue
+		var o=(k.p[i]+k.p[i+1]+k.p[i+2])/3.
+		var b=12. if o.z<-40. else 0.
+		if o.z<11. and o.z>-41. or o.y<b+.12 or o.y>b+17. or o.z>44.6 and o.z<53.4 and o.y<b+5.: continue
+		if k.n[i].y>.7: continue
+		for j in 3:
+			var v=k.p[i+j]
+			wet.p.append(Vector3(v.x,2.*b-v.y,v.z))
+			wet.c.append(k.col[i+j])
+			wet.uv.append(k.uv[i+j])
+			wet.b.append(Vector2(b,0))
+func mirror():
+	# 가로등과 가게 불빛은 길게 늘어진 빛줄기로
+	for g in glowing:
+		var b=12. if g[0].z<-40. else 0.
+		if absf(g[0].y-b)>.4 or g[0].z<10. and g[0].z>-40.: continue
+		for a in [0.,1.57]:
+			var x=Vector3(cos(a),0,sin(a))*minf(.55,g[1]*.13)
+			var hi=g[0]*Vector3(1,0,1)+Vector3(0,b-.1,0)
+			var lo=hi-Vector3(0,5.6,0)
+			for q in [[hi-x,1.],[hi+x,1.],[lo+x*.3,0.],[hi-x,1.],[lo+x*.3,0.],[lo-x*.3,0.]]:
+				wet.p.append(q[0])
+				wet.c.append(Color(g[2].r,g[2].g,g[2].b,0.)*Color(g[3],g[3],g[3],1.)*1.3)
+				wet.uv.append(Vector2(0,q[1]))
+				wet.b.append(Vector2(b,0))
+	var a=[]
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX]=wet.p
+	a[Mesh.ARRAY_COLOR]=wet.c
+	a[Mesh.ARRAY_TEX_UV]=wet.uv
+	a[Mesh.ARRAY_TEX_UV2]=wet.b
+	var o=MeshInstance3D.new()
+	o.mesh=ArrayMesh.new()
+	o.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+	var m=ShaderMaterial.new()
+	m.shader=load("res://wet.gdshader")
+	m.set_shader_parameter("atlas",load("res://art/atlas.png"))
+	m.render_priority=2
+	o.material_override=m
+	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	o.custom_aabb=AABB(Vector3(-60,-20,-90),Vector3(120,60,170))
+	wet={}
+	return o
 
 static func climb(z):
 	# 언덕길 높이: z 10에서 0, z -40에서 12
@@ -364,6 +415,8 @@ func _init():
 	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
 	add_child(pools())
+	puddles=mirror()
+	add_child(puddles)
 	train=make_train()
 	add_child(train)
 
