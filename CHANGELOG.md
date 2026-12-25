@@ -30,3 +30,9 @@
 - hero.gd: rig 축으로 온몸이 도는 묘기. 자세는 초당 15번, 파트너와 몬스터는 14번, 사람은 12번만 바꾼다.
 - hud.gd cutin(), art/cut.png. fight.gd draw()의 진화 배경.
 - tools/sound.py: 합성 목소리, 새 곡 셋(bgm, boss, evo). sound.gd: voice(), jingle(), 곡 바꾸기, 동네 소리.
+
+## 0.5 · 소리 되찾기와 더 큰 움직임 (2026-12-25)
+
+- 원인: http://192.168.x.x는 보안 연결이 아니라서 브라우저에 audioWorklet이 없다. Godot의 소리 재생이 위치 재는 부품을 만들다 멈춰 모든 소리가 나지 않았다. tools/lan.cjs가 그 부품 없이도 재생하게 고친다. 타이니 어드벤쳐의 lan.cjs에는 이 고침이 없다.
+- 소유자가 그림과 움직임을 더 요청했다. cel.gdshader에 10 머리카락, 세 단계 색, 구름 그림자. film.gdshader(화면 마무리). town.gd garden(). hero.gd ghost(), pop, thump. fight.gd pal_flip, jolt.
+- 웹에 넣을 때 index.pck, index.html과 함께 index.js도 꼭 넣는다.

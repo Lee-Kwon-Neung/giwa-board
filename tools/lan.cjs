@@ -13,7 +13,10 @@ fs.writeFileSync(path,raw.replace(marker,local+marker))
 const js='build/index.js',src=fs.readFileSync(js,'utf8')
 const worklet='GodotAudio.audioPositionWorkletPromise=ctx.audioWorklet.addModule(path)'
 if(!src.includes(worklet))throw Error('Unexpected audio driver')
-fs.writeFileSync(js,src.replace(worklet,'if(ctx.audioWorklet){'+worklet+'}'))
+// 집 안 주소(http://192.168...)에서는 audioWorklet이 없다. 재생 위치를 재는 부품 없이도 소리가 나게 한다.
+const probe='this._source.connect(this.getPositionWorklet());'
+if(!src.includes(probe))throw Error('Unexpected sample driver')
+fs.writeFileSync(js,src.replace(worklet,'if(ctx.audioWorklet){'+worklet+'}').replace(probe,'if(GodotAudio.ctx.audioWorklet){'+probe+'}'))
 
 // Version network requests only. Godot mounts the pack at its original path.
 const digest=file=>require('node:crypto').createHash('sha256').update(fs.readFileSync('build/'+file)).digest('hex').slice(0,16)

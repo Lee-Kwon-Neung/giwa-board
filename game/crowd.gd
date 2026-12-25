@@ -109,7 +109,7 @@ func run(dt):
 		o.rotation.y=yaw
 		# 먼 사람은 드문드문 움직인다.
 		d.hold=d.get("hold",randf()*.08)+dt
-		if d.hold<(1./12. if far<24. else 1./6.): continue
+		if d.hold<(1./24. if far<14. else (1./14. if far<26. else 1./7.)): continue
 		var dt2=d.hold
 		d.hold=0.
 		var j

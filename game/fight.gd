@@ -51,6 +51,8 @@ var ear=Vector3.ZERO   # 귀와 꼬리가 늦게 따라오는 정도
 var ear_v=Vector3.ZERO
 var evo_from=1
 var frame=0.
+var pal_flip=0.     # 주인공이 묘기를 하면 따라 돈다
+var pal_hop=0.
 var cut=0.          # 컷인 남은 시간
 var cut_who=0
 var t=0.
@@ -237,6 +239,7 @@ func wake(k,p):
 			f.o.shade("stain",.66)
 			clean(f,0.)
 			f.phase=0
+			f.seen=false
 			f.o.rotation=Vector3.ZERO
 			game.ink(p+Vector3(0,.4,0),1.8 if k!="boss" else 6.)
 			game.puff(p+Vector3(0,.3,0),8 if k!="boss" else 30,Color("6a4ac0"),3. if k!="boss" else 8.,.5)
@@ -307,6 +310,12 @@ func foe(f,dt,i):
 			game.shout("크아앙!","ff5a7a",1.5)
 			game.audio.hit("roar",-6.)
 			rings.append([o2+Vector3(0,.1,0),Vector3.UP,0.,.6,10.,"b08aff",.35])
+	# 처음 알아보면 펄쩍 놀란다.
+	if f.t>.6 and not f.get("seen",false) and d.length()<17. and f.k!="boss":
+		f.seen=true
+		f.jolt=1.
+		game.pop(center(f)+Vector3(0,wide(f)+.5,0),"!","ff5a5a",1.7)
+	f.jolt=maxf(0.,f.get("jolt",0.)-dt*2.4)
 	var born=smoothstep(0.,.6,f.t)
 	f.yaw=lerp_angle(f.yaw,atan2(d.x,d.z),1.-exp(-dt*4.))
 	var way=WAY[f.k]
@@ -366,6 +375,9 @@ func foe(f,dt,i):
 	o.rotation=Vector3(0,f.yaw,0)
 	var sq=1.+f.hit*.3
 	var Z=Vector3.ZERO
+	var jo=sin(f.jolt*PI)
+	sq-=.22*jo-.30*maxf(0.,sin(f.jolt*PI*2.))*float(f.jolt<.5)
+	o.position.y+=.8*jo*float(way!="fly")
 	o.scale=Vector3(sq,2.-sq,sq)*maxf(.02,born)*f.size
 	match f.k:
 		"box","light","vend":
@@ -581,7 +593,20 @@ func pal(dt):
 	var whip=sin(minf(1.,swing)*PI*1.6)*swing
 	o.scale=Vector3(1.+.12*wind-.14*whip,1.-.20*wind+.22*whip,1.+.12*wind-.14*whip)
 	o.position.y-=.05*wind
+	pal_flip=maxf(0.,pal_flip-dt*1.9)
+	pal_hop=maxf(0.,pal_hop-dt*2.2)
+	var fe=1.-pal_flip
+	fe=fe*fe*(3.-2.*fe)
+	var trick=[Vector3(1,0,0),Vector3(0,0,1),Vector3(0,1,0),Vector3(1,.4,0)][R.spins%4].normalized() if pal_flip>0. else Vector3.UP
+	o.position.y+=.55*sin(pal_hop*PI)+.45*sin(pal_flip*PI)
+	# 곧게 달릴 때는 좌우로 파도 타듯 누빈다.
+	o.position+=cx*sin(t*2.6)*.16*sp
+	o.rotation.z+=cos(t*2.6)*-.20*sp
 	o.rotation.x+=-.28*wind+.40*whip
+	if pal_flip>0.:
+		var mid=Vector3(0,[0.,.55,1.,1.6][show],0)
+		var B=Basis(trick,TAU*fe)*o.transform.basis
+		o.transform=Transform3D(B,o.position+mid-B*mid)
 	# 표정과 눈
 	o.shade("cell",1. if happy or pal_blink<0. else (2. if f!=null or swing>0. else (3. if R.stun>0. or R.state=="air" and R.airtime>1. else 0.)))
 	var g=(Basis(Vector3.UP,pal_yaw).inverse()*(eye_-pal_at-Vector3(0,[0.,.65,1.35,2.2][show],0))).normalized()
@@ -689,7 +714,7 @@ func run(dt):
 	game.dim=lerpf(game.dim,.74 if evo>.25 else 0.,1.-exp(-dt/maxf(.05,game.pace_now)*7.))
 	t+=dt
 	frame+=dt
-	var on_beat=frame>=1./14.
+	var on_beat=frame>=1./22.
 	if on_beat: frame=0.
 	for f in foes: f.o.held=not on_beat and f.dead<=0.
 	for i in range(1,4): pals[i].held=not on_beat and evo<=0.

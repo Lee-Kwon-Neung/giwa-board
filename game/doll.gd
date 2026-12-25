@@ -73,7 +73,7 @@ func dress(l,own=true,low=true):
 	var skin=l.get("skin","ffc79c")
 	var face=int(l.get("face",4))
 	k.add("head"+z,skin,18 if l.has("lively") else 17,1.,face)
-	k.add("hair_"+("under" if l.has("cap") or l.has("helmet") else l.get("style","short"))+z,l.get("hair","3a3048"))
+	k.add("hair_"+("under" if l.has("cap") or l.has("helmet") else l.get("style","short"))+z,l.get("hair","3a3048"),10)
 	k.add("hand"+z,skin,0,.8)
 	if l.has("glove"): k.add("glove"+z,l.glove,0,.6)
 	var top=l.get("top","5fb8f0")

@@ -29,7 +29,7 @@ float rect(vec2 p, vec2 a, vec2 b, float px){ vec2 q = min(p-a, b-p); return smo
 void fragment(){
 	vec3 c = COLOR.rgb; vec2 u = UV; vec2 fw = fwidth(UV)+1e-5; float px = max(fw.x, fw.y);
 	float line = 0.0; vec3 glow = vec3(0.0); int k = int(kind+0.5); float near = clamp(0.035/px, 0.0, 1.0); bool crease = true;
-	bool scene = k >= 1 && k <= 23 && k != 7 && k != 9 && k != 15 && k != 17 && k != 18 && k != 19; float paint = 0.0;
+	bool scene = k >= 1 && k <= 23 && k != 7 && k != 9 && k != 10 && k != 15 && k != 17 && k != 18 && k != 19; float paint = 0.0;
 	if(scene){ // 물감 얼룩과 붓자국
 		vec2 q = u*vec2(0.55, 0.38)+wp.y*0.11; float b1 = noise(q*0.7+3.0); float b2 = noise(vec2(q.x*3.1+q.y, q.y*7.0)); paint = (b1-0.5)*0.75+(b2-0.5)*0.45+(noise(q*19.0)-0.5)*0.22*near; c *= 1.0+paint*0.30; c = mix(c, c*vec3(1.10,1.0,0.86), clamp(paint*1.6,0.0,1.0)); c = mix(c, c*vec3(0.88,0.97,1.14), clamp(-paint*1.6,0.0,1.0));
 	}
@@ -51,7 +51,10 @@ void fragment(){
 		vec2 q = u/vec2(0.95, 0.5); q.x += mod(floor(q.y), 2.0)*0.5; vec2 i = floor(q), f = abs(fract(q)-0.5)*2.0; float d = 1.0-pow(pow(f.x,6.0)+pow(f.y,6.0),0.1666); c *= 0.92+0.16*hash(i); c = mix(c*mix(1.0,0.62,near), c, smoothstep(0.02, 0.06, d)); line = ink(abs(d-0.04)*0.25, px, 1.2)*0.7;
 	} else if(k == 5){ float r = floor(u.y/0.24); c *= 0.92+0.16*hash(vec2(r, 1.0)); line = ink(fract(u.y/0.24)*0.24, fw.y, 1.2);
 	} else if(k == 7){ vec2 f = abs(UV2-0.5); glow = c*0.6*lamp; line = max(ink(f.x, fwidth(UV2.x), 3.0), ink(f.y, fwidth(UV2.y), 3.0));
-	} else if(k == 8){ float n = noise(u*2.4); c *= 1.0+(0.3*step(0.5, n)-0.15)*clamp(0.12/px,0.0,1.0); crease = false;
+	} else if(k == 8){ // 잎: 붓으로 톡톡 찍은 세 가지 초록
+		float n = noise(u*2.6)*0.6+noise(u*6.5+4.0)*0.4; float q2 = clamp(0.14/px,0.0,1.0); c = mix(c, c*vec3(0.66,0.78,0.82), step(n,0.40)*q2); c = mix(c, min(c*vec3(1.30,1.22,0.98),vec3(1.0)), step(0.60,n)*q2); c = mix(c, min(c*vec3(1.25,1.2,1.0),vec3(1.0)), step(0.74,n)*q2); crease = false;
+	} else if(k == 10){ // 머리카락: 윤기 띠와 결
+		vec3 vn2 = normalize((INV_VIEW_MATRIX*vec4(NORMAL,0.0)).xyz); float zig = 0.05*sin(atan(vn2.x,vn2.z)*17.0)+0.03*sin(atan(vn2.x,vn2.z)*31.0); float band = step(abs(vn2.y-0.50+zig), 0.075); c = mix(c, min(c*1.12+vec3(0.20,0.17,0.15), vec3(1.0)), band); c = mix(c, c*vec3(0.80,0.72,0.86), step(vn2.y+zig, -0.35)); crease = false;
 	} else if(k == 9){ glow = c; crease = false;
 	} else if(k == 12){ vec2 q = u/vec2(3.0, 1.6); line = max(ink(min(fract(q.x),1.0-fract(q.x))*3.0, fw.x, 1.2), ink(min(fract(q.y),1.0-fract(q.y))*1.6, fw.y, 1.2))*0.6;
 	} else if(k == 13){ // 보도블록
@@ -86,4 +89,8 @@ void fragment(){
 	ALBEDO = k == 9 ? vec3(0.0) : c*(1.0-dim)*(1.0-tint.a); glow = mix(glow, tint.rgb, tint.a); EMISSION = glow*(1.0-line)*(1.0-dim)+(c*0.7+0.3)*burst+vec3(flash); ROUGHNESS = 1.0;
 }
 void light(){ // 얼굴에는 머리카락 그림자가 얼룩지지 않게 한다
-	float a = abs(kind-17.5) < 0.8 ? max(ATTENUATION, 0.75) : ATTENUATION; float d = dot(NORMAL, LIGHT)+(abs(kind-17.5) < 0.8 ? 0.45 : 0.0); DIFFUSE_LIGHT += LIGHT_COLOR*smoothstep(0.02, 0.07, d)*smoothstep(0.35, 0.55, a)*0.318; }
+	float a = abs(kind-17.5) < 0.8 ? max(ATTENUATION, 0.75) : ATTENUATION; float d = dot(NORMAL, LIGHT)+(abs(kind-17.5) < 0.8 ? 0.45 : 0.0); float s = smoothstep(0.02, 0.06, d)*smoothstep(0.40, 0.52, a);
+	float shade = lamp < 0.5 ? smoothstep(0.52, 0.58, noise(wp.xz*0.034+vec2(TIME*0.022, TIME*0.012))*0.7+noise(wp.xz*0.11+TIME*0.02)*0.3)*0.55*(1.0-lamp*2.0) : 0.0; // 흘러가는 구름 그림자
+	vec3 l = LIGHT_COLOR*s*(1.0-shade); l += LIGHT_COLOR*0.20*step(0.86, d)*s*float(kind < 0.5 || abs(kind-10.0) < 0.5); // 가장 밝은 셋째 색
+	l += LIGHT_COLOR*vec3(0.26,0.02,0.05)*s*(1.0-smoothstep(0.06, 0.15, d))*float(kind < 0.5 || abs(kind-10.0) < 0.5 || abs(kind-17.5) < 0.8); // 빛과 그늘 사이의 붉은 테
+	DIFFUSE_LIGHT += l*0.318; }

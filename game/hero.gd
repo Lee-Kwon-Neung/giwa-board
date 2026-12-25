@@ -108,7 +108,9 @@ func pose(dt,r):
 	if push>=0.: goal=.14+.12*sin(push*TAU)
 	if r.spin>0.: goal=.40*sin((1.-r.spin)*PI)
 	low=lerpf(low,goal,1.-exp(-dt*15.))
-	var bump=sin(t*27.)*.007*fast*float(r.state=="ground")
+	pop=maxf(0.,pop-dt*3.6)
+	thump=maxf(0.,thump-dt*2.6)
+	var bump=sin(t*27.)*.009*fast*float(r.state=="ground")+.10*sin(thump*PI*2.)*thump
 	# 보드
 	var s=1.-r.spin
 	var roll=0.
@@ -146,6 +148,7 @@ func pose(dt,r):
 		lift=0.
 	turn=lerpf(turn,r.slide*1.25*(1. if r.lean>=0. else -1.)+(PI*.5 if rail and r.line.kind not in ["전깃줄","네온 노선"] else 0.),1.-exp(-dt*14.))
 	pitch=lerpf(pitch,(clampf(r.v.y*.05,-.45,.7) if air else (-.0 if push<0. else 0.))+(.2 if r.boost>0. and not air else 0.),1.-exp(-dt*12.))
+	pitch+=.85*sin(pop*PI)*float(air)-.35*pop*float(not air)
 	board.rotation=Vector3(pitch,yaw+turn,roll+tip*.5*float(not air))
 	board.position=Vector3(0,lift*.55+absf(pitch)*.16,0)
 	wheels.rotation.x=0.
@@ -157,7 +160,7 @@ func pose(dt,r):
 	# 골반과 척추
 	var j=PackedVector3Array()
 	j.resize(18)
-	var forward=.12+low*.75+(.2 if push>=0. else 0.)+(.35 if r.boost>0. else 0.)
+	var forward=.12+low*.75-.30*pop+.22*sin(thump*PI*2.)*thump+(.2 if push>=0. else 0.)+(.35 if r.boost>0. else 0.)
 	var side=Vector3(sin(-tip)*0.,0,0)
 	var hp=Vector3(-.05-low*.22,L.thigh+L.shin+.135-low*.80+bump+lift*.55,.03)
 	hp+=Basis(Vector3.FORWARD,-tip)*Vector3(0,hp.y,0)-Vector3(0,hp.y,0)
@@ -177,7 +180,7 @@ func pose(dt,r):
 		var g=fr*.14+cr*z*.34+Vector3(0,-.22+low*.3,0)
 		if push>=0.:
 			var ph=sin(push*TAU+(0. if i==0 else PI))
-			g=fr*(.24*ph+.02)+cr*z*.2+Vector3(0,-.26+.12*absf(ph),0)
+			g=fr*(.36*ph+.02)+cr*z*.20+Vector3(0,-.24+.20*absf(ph),0)
 		elif r.boost>0.: g=-fr*.42+cr*z*.2+Vector3(0,.0+.04*sin(t*30.+i),0)
 		elif rail: g=cr*z*.46+Vector3(0,.12+sin(t*9.+i*2.4)*.1,0)+fr*.06
 		elif r.slide>.3: g=(cr*z*.44+Vector3(0,.22,0)) if i==0 else (-fr*.05+cr*z*.3+Vector3(0,-.42,0))
@@ -189,6 +192,7 @@ func pose(dt,r):
 			elif kind==3: g=(cr*z*.40+Vector3(0,.34,0)) if i==0 else (cr*z*.12+Vector3(0,-.48,0)) # 한 손은 하늘, 한 손은 보드
 			elif r.v.y>0.: g=cr*z*.36+Vector3(0,.34,0)+fr*.1
 			else: g=cr*z*.48+Vector3(0,.16+.05*sin(t*16.+i*2.),0)
+		elif absf(tip)>.34 and fast>.35: g=(-cr*signf(tip)*0.+cr*z*.46+Vector3(0,.26,0)) if (z>0.)==(tip>0.) else (cr*z*.34+Vector3(0,-.44,0)+fr*.08)   # 파고들 때 안쪽 손은 땅으로
 		elif fast>.55: g=-fr*(.16+.1*fast)+cr*z*.32+Vector3(0,-.12+.03*sin(t*13.+i*2.),0)
 		if high>0. and (i==0)==(high_side<0.): g=fr*.15+cr*z*.22+Vector3(0,.36,0)
 		hands[i]=hands[i].lerp(g,1.-exp(-dt*13.))
@@ -275,6 +279,8 @@ func pose(dt,r):
 var front=false
 var rig=Node3D.new()   # 보드와 몸을 함께 돌리는 축
 var rest_t=0.
+var pop=0.           # 판 뒤를 차서 띄우는 순간
+var thump=0.         # 착지 뒤 튕김
 var glad=0.
 var high=0.
 var high_side=1.
@@ -316,3 +322,21 @@ func flutter(dt,cam,vel):
 				im.surface_add_vertex(pts[i]+side*w+back+e)
 				im.surface_add_vertex(pts[i]-side*w+back+e)
 			im.surface_end()
+
+# 잔상: 지금 자세를 한 가지 색으로 찍어 둔다.
+func ghost(col):
+	var sk=Doll.Shapes.new().puppet(Doll.rests,true,doll.body.mesh)
+	sk.top_level=true
+	add_child(sk)
+	var m=sk.get_meta("body")
+	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.get_surface_override_material(0).set_shader_parameter("tint",Color(col))
+	m.get_surface_override_material(1).set_shader_parameter("bold",0.)
+	sk.visible=false
+	return {"o":sk,"age":9.}
+func stamp(g):
+	g.age=0.
+	g.o.global_transform=doll.global_transform
+	for i in 17:
+		g.o.set_bone_pose_position(i,doll.sk.get_bone_pose_position(i))
+		g.o.set_bone_pose_rotation(i,doll.sk.get_bone_pose_rotation(i))

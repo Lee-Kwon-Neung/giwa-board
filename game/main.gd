@@ -4,7 +4,7 @@ const Town=preload("res://town.gd")
 const Rider=preload("res://rider.gd")
 const Hero=preload("res://hero.gd")
 const Kit=preload("res://kit.gd")
-const VERSION="v0.4"
+const VERSION="v0.5"
 var town
 var rider
 var hero
@@ -112,6 +112,16 @@ func _ready():
 	audio=load("res://sound.gd").new()
 	audio.game=self
 	add_child(audio)
+	var lens=CanvasLayer.new()
+	lens.layer=0
+	add_child(lens)
+	film=ColorRect.new()
+	film.set_anchors_preset(Control.PRESET_FULL_RECT)
+	film.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	film.material=ShaderMaterial.new()
+	film.material.shader=load("res://film.gdshader")
+	lens.add_child(film)
+	for i in 4: ghosts.append(hero.ghost(["7ff4ff","ff9ad0","ffe14a","b8a0ff"][i]))
 	var layer=CanvasLayer.new()
 	add_child(layer)
 	hud=load("res://hud.gd").new()
@@ -271,6 +281,8 @@ func on_did(what,data):
 		"land":
 			shake=maxf(shake,data*.7)
 			puff(rider.pos,int(3+data*10),Color("d8d0ea"),1.5+data*4.,.24)
+			hero.thump=clampf(data*1.3,.2,1.)
+			if combo.size()>=3 and data<.62 and randf()<.6: hero.play("yes")
 			if data>.45:
 				fight.rings.append([rider.pos+rider.n*.08,rider.n,0.,.32,1.6+data*2.4,"ffffff",.22])
 				if data>.62:
@@ -280,6 +292,8 @@ func on_did(what,data):
 					if not hero.act in ["hit"]: hero.play("land")
 		"jump":
 			puff(rider.pos,4,Color("d8d0ea"),1.6,.18)
+			hero.pop=1.
+			fight.pal_hop=1.
 			if data: shout("탓!","fff3d6")
 		"twice":
 			smear=.5
@@ -300,7 +314,9 @@ func on_did(what,data):
 			shout("으라차차!","ffd257",1.5)
 			hero.shout=.7
 			shake=.4
-		"flip": hero.shout=.35
+		"flip":
+			hero.shout=.35
+			fight.pal_flip=1.
 		"back": tell("파트너가 건져 줬다!")
 		"empty": tell("기운이 모자라! 묘기로 채우자")
 		"grind":
@@ -387,6 +403,7 @@ func hours(dt):
 	C.set_shader_parameter("sky_hi",mix3.call("6aaee0","8a6aa8","232c66"))
 	C.set_shader_parameter("dim",dim)
 	town.puddles.material_override.set_shader_parameter("lamp",lamp)
+	film.material.set_shader_parameter("mood",Vector3(1.04,1.02,.96)*when.x+Vector3(1.10,.97,.90)*when.y+Vector3(.92,.97,1.10)*when.z)
 	town.pool_mat.albedo_color=Color(lamp,lamp,lamp)
 	dome.material_override.set_shader_parameter("w",when*(1.-dim*.7))
 
@@ -406,6 +423,7 @@ func speed_watch(delta):
 		fine=false
 		sun.shadow_enabled=false
 		town.puddles.visible=false
+		film.visible=false
 		Kit.CEL.set_shader_parameter("wet",0.)
 		get_viewport().msaa_3d=Viewport.MSAA_DISABLED
 		if get_window().size.x*get_window().size.y>1.2e6: get_viewport().scaling_3d_scale=.75
@@ -443,14 +461,23 @@ func place(delta):
 	var b=Basis(f.cross(rider.up).normalized(),rider.up,-f).orthonormalized()
 	hero.transform=Transform3D(b,rider.pos)
 	hero.front=mode=="title"
-	# 애니처럼 초당 15번 끊어 그린다. 자리는 부드럽게 이어진다.
+	# 초당 24장으로 그린다. 자리는 부드럽게 이어진다.
 	beat+=delta
-	if beat>=1./15. or mode=="title" and beat>=1./12.:
+	if beat>=1./24. or mode=="title" and beat>=1./12.:
 		hero.pose(beat,rider)
 		beat=0.
 	smear=maxf(0.,smear-delta*5.)
 	hero.scale=Vector3(1.-.16*smear,1.-.10*smear,1.+.55*smear)
 	hero.flutter(delta,cam_at,rider.v)
+	# 빠른 동작에는 색 잔상이 남는다.
+	ghost_t-=delta
+	for g in ghosts:
+		g.age+=delta
+		g.o.visible=g.age<.20 and mode=="play"
+	if ghost_t<=0. and mode=="play" and (rider.boost>0. or rider.spin>.05 or rider.v.length()>21.):
+		ghost_t=.055
+		ghost_n=(ghost_n+1)%ghosts.size()
+		hero.stamp(ghosts[ghost_n])
 	# 착지할 자리
 	shade.visible=rider.state!="ground" or not fine
 	if shade.visible:
@@ -571,6 +598,10 @@ func draw_fx(delta):
 
 # 가장 가까운 네온이 주인공과 파트너의 둘레에 비친다.
 var beat=0.
+var film
+var ghosts=[]
+var ghost_t=0.
+var ghost_n=0
 var lamp_t=0.
 var rim=Color(0,0,0,0)
 var rim_goal=Color(0,0,0,0)
