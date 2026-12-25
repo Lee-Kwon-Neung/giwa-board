@@ -29,7 +29,7 @@ uniform float blank = 0.0;          // 마지막 한 방에 배경을 비운다
 uniform float rain = 0.0;
 uniform float snow = 0.0;
 uniform vec4 zone[3];               // 물든 구역: 가운데 x, z, 반지름, 물든 정도
-uniform float hue = 0.0;            // 진화 갈래에 따라 돌리는 색
+uniform float hue = 0.0;            // 0이 아니면 힘센 갈래의 색
 uniform float clean = 0.0;          // 1이면 원래 물건만 남긴다
 uniform vec4 spark[3];              // 번쩍이는 빛: 자리와 세기
 uniform vec4 spark_c[3];
@@ -124,7 +124,7 @@ void fragment(){
 	if(rim.a > 0.0){ vec3 vn = normalize(NORMAL); float f = 1.0-max(0.0, dot(vn, VIEW)); vec3 d = normalize(rim_at-wp); burst += rim.rgb*rim.a*step(0.56, f)*step(0.10, dot(wn, d)); c = mix(c, c*(rim.rgb*0.6+0.7), 0.25*rim.a*step(0.25, dot(wn, d))); }
 	float inky = 0.0; for(int i = 0; i < 3; i++){ if(zone[i].w > 0.01){ float d = length(wp.xz-zone[i].xy); if(d < zone[i].z+2.0){ d += (noise(wp.xz*0.55+wp.y*0.6)-0.5)*3.2; float a = step(d, zone[i].z)*step(zone[i].z*(1.0-zone[i].w)*1.25, d); inky = max(inky, a); burst += vec3(0.95,0.35,0.75)*a*step(zone[i].z-0.35, d)*0.8; burst += vec3(1.0,0.95,0.6)*a*step(d, zone[i].z*(1.0-zone[i].w)*1.25+0.7)*step(zone[i].w, 0.99); } } }
 	if(inky > 0.5){ float g = dot(c, vec3(0.33)); float b = step(noise(wp.xz*0.9+vec2(wp.y*1.3, TIME*0.10)), 0.36); c = mix(mix(c, vec3(g), 0.82)*vec3(0.66,0.54,0.92), vec3(0.20,0.12,0.34), b*0.72); c = max(c, vec3(0.16,0.10,0.28)); glow *= 0.12; glow += vec3(0.45,0.10,0.35)*step(abs(noise(wp.xz*0.9+vec2(wp.y*1.3, TIME*0.10))-0.375), 0.012); }
-	if(hue != 0.0 && kind < 16.5){ vec3 ax = vec3(0.57735); c = c*cos(hue)+cross(ax, c)*sin(hue)+ax*dot(ax, c)*(1.0-cos(hue)); c = max(c, vec3(0.02)); }
+	if(hue != 0.0){ c = mix(c, vec3(c.b, c.g*0.60, c.r), smoothstep(0.06, 0.20, c.b-c.r)); } // 힘센 갈래: 푸른 털만 주황으로
 	c = mix(c, tint.rgb, tint.a);
 	ALBEDO = k == 9 ? vec3(0.0) : c*(1.0-dim)*(1.0-tint.a); glow = mix(glow, tint.rgb, tint.a); EMISSION = glow*(1.0-line)*(1.0-dim)+(c*0.7+0.3)*burst+vec3(flash); ROUGHNESS = 1.0; if(blank > 0.5){ ALBEDO = vec3(0.0); EMISSION = vec3(1.0); }
 }

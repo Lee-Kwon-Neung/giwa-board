@@ -368,7 +368,7 @@ func cutin():
 	var th=h*1.9 if hw>h*4.2 else h
 	var a=(size.x*.5-hw*.5-slide)
 	var U=PackedVector2Array()
-	for q in P: U.append(Vector2(clampf((q.x-a)/hw,0.,1.),(F.cut_who+clampf(.5+(q.y-y-(sl*(1.-2.*q.x/size.x)))/maxf(1.,maxf(th,hw*.25)),.01,.99))/5.))
+	for q in P: U.append(Vector2(clampf((q.x-a)/hw,0.,1.),(F.cut_who+(3 if F.cut_who>1 and game.story.kin==2 else 0)+clampf(.5+(q.y-y-(sl*(1.-2.*q.x/size.x)))/maxf(1.,maxf(th,hw*.25)),.01,.99))/8.))
 	draw_colored_polygon(P,Color.WHITE,U,CUT)
 	for i in 9:
 		var yy=y-h*.5+h*fposmod(i*.618+k*2.,1.)

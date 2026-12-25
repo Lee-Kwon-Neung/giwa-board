@@ -652,7 +652,7 @@ func b_share(k,_dt):
 		var pts=[]
 		for i in 12:
 			var u=i/11.
-			pts.append((TOP+Vector3(.40,1.40,.12)).lerp(TOP+Vector3(-.28,1.36,.10),u)-Vector3(0,sin(u*PI)*.20,-.05))
+			pts.append((TOP+Vector3(.40,1.40,.12)).lerp(TOP+Vector3(-.20,1.60,.02),u)-Vector3(0,sin(u*PI)*.20,-.05))
 		strip(im,pts,.012,Color("fff6ff"),game.cam_at)
 		im.surface_end()
 

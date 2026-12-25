@@ -97,6 +97,7 @@ func run():
 		put(Vector3(2,.3,28))
 		F.clear()
 		F.spawn_t=1e9
+		a.combo.clear()   # 앞 의뢰에서 이어 온 묘기로 바로 끝나지 않게
 		S.new_call(k)
 		if S.call==null:
 			ok("의뢰 %s"%k,false)

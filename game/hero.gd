@@ -21,7 +21,7 @@ var act_w=0.
 var facing=0.     # 0이면 옆, 1이면 앞을 본다
 var hands=[Vector3.ZERO,Vector3.ZERO]
 var roll_w=0.
-const LOOK={"skin":"ffc9a0","hair":"5b3d78","streak":"ff8a78","style":"hero","lively":true,"wear":"jacket","top":"e9e3d6","hood":"ff7a4a","hem":"ff7a4a","tee":"3fb8a8","bottom":"8a8a5c","legs":"cargo","pocket":"7a7a50","ankle":"6a6a46","shoe":"3fb8a8","shoe2":"ffffff","sole":"f4f0e4","mp3":"ff5fa0","band":"ffd23f","neon":"ff7a4a","emblem":"ffc83a","face":0}
+const LOOK={"skin":"ffc49c","hair":"232c66","streak":"ffd23f","style":"hero","lively":true,"wear":"hero","top":"ffc21f","trim":"1c2350","tee":"ffffff","scarf":"f03a30","bottom":"2a3466","shoe":"f03a30","face":0}
 
 func part(f,parent):
 	var k=Kit.new()
@@ -66,8 +66,8 @@ func _ready():
 	flame.visible=false
 	rig.add_child(doll)
 	doll.dress(LOOK,true,false)
-	# 허리에 단 끈 두 줄
-	for q in [[Vector3(-.12,.05,.09),.022,7,"ff7a4a",.075],[Vector3(-.12,.05,-.09),.022,7,"ff7a4a",.075]]:
+	# 길게 휘날리는 빨간 목도리
+	for q in [[Vector3(-.115,.385,.045),.060,13,"f03a30",.085],[Vector3(-.115,.385,-.035),.052,11,"d92a2a",.080]]:
 		var m=MeshInstance3D.new()
 		m.mesh=ImmediateMesh.new()
 		m.top_level=true
@@ -349,7 +349,7 @@ func pose(dt,r):
 	doll.sway=(doll.sway+hair_v*minf(dt,.03)).limit_length(1.0)
 	flame.visible=r.boost>0. or (air and not r.twice and r.v.y>0.)
 	flame.scale=Vector3(1.,1.,1.4+sin(t*47.)*.35) if r.boost>0. else Vector3.ONE*.7
-	hip_at=doll.global_transform*Transform3D(Basis(doll.sk.get_bone_pose_rotation(0)),hp)
+	hip_at=doll.global_transform*Transform3D(Basis(doll.sk.get_bone_pose_rotation(Doll.CHEST)),hp)
 var low_v=0.
 var hand_v=[Vector3.ZERO,Vector3.ZERO]
 var point=0.         # 내지르기

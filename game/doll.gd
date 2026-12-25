@@ -78,6 +78,9 @@ func dress(l,own=true,low=true):
 	if l.has("glove"): k.add("glove"+z,l.glove,0,.6)
 	var top=l.get("top","5fb8f0")
 	match l.get("wear","shirt"):
+		"hero":
+			# 솔이의 옷 한 벌
+			for q in [["hjacket",top],["hroll",l.trim],["hcollar",l.trim],["htrim",l.trim],["hbolt",l.trim],["tee",l.tee],["hscarf",l.scarf],["harms",skin],["hglove",l.trim],["hplate",top],["hbaggy",pants_(l)],["hhem",top],["hstripe",top],["hlegs",skin],["hshoe",l.shoe],["htoe","ffffff"],["hsole","ffffff"]]: k.add(q[0],q[1],0,.7 if q[0] in ["htrim","hbolt","hstripe","hplate","htoe"] else 1.)
 		"jacket":
 			k.add("jacket"+z,top)
 			k.add("tee"+z,l.get("tee","ffffff"))
@@ -95,6 +98,9 @@ func dress(l,own=true,low=true):
 			if l.has("hood"): k.add("hood"+z,l.hood)
 	var pants=l.get("bottom","4a5688")
 	var kind=l.get("legs","slacks")
+	if l.get("wear","")=="hero":
+		k.add("streak",l.streak,10,.8)
+		return finish(k,own)
 	if kind in ["shorts","skirt"]:
 		k.add("legs"+z,skin,0,.8)
 		k.add("sock"+z,l.get("sock","ffffff"),0,.7)
@@ -118,6 +124,12 @@ func dress(l,own=true,low=true):
 	if l.has("neon"):
 		k.add("neon",l.neon,9,.45)
 		k.add("emblem",l.get("emblem","ffe14a"),9,.6)
+	return finish(k,own)
+
+static func pants_(l): return l.get("bottom","262d52")
+
+func finish(k,own):
+	var B=Shapes.bind
 	if rests.is_empty():
 		# 구울 때의 자세를 한 번 입혀서 뼈의 제자리를 얻는다.
 		sk=Skeleton3D.new()

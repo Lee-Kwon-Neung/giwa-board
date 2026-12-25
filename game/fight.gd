@@ -291,7 +291,7 @@ func evolve():
 	game.cinema.evolve(stage,evo_from)
 
 func dress_pals():
-	for i in [2,3,4]: pals[i].shade("hue",[0.,.0,2.5][game.story.kin] if i<4 else [0.,0.,2.35][game.story.kin])
+	for i in [2,3,4]: pals[i].shade("hue",1. if game.story.kin==2 else 0.)
 
 # 진화 장면이 끝나고 다시 달린다.
 func landed_evo():
@@ -1058,7 +1058,7 @@ func pal(dt):
 	var cz=Vector3(sin(game.yaw),0,cos(game.yaw))
 	var tall=game.hud.size.y>game.hud.size.x   # 세로 화면은 폭이 좁다
 	var goal=R.pos+cx*side*[0.,1.4,1.75,2.9,2.0][show]*(.72 if tall else 1.)-cz*[0.,.3,.6,1.8,.8][show]*(2. if tall else 1.)+R.n*.3*float(R.on_wall())+Vector3(0,[0.,.28,.2,.7,.75+.15*sin(t*2.2)][show],0)
-	if game.mode=="title": goal=R.pos+(Vector3(.62,.02,-1.35) if tall else Vector3(-.35,.02,-1.45))
+	if game.mode=="title": goal=R.pos+(Vector3(0.62,.62,-1.55) if tall else Vector3(-.35,.02,-1.45))
 	# 찌릿은 가끔 넘어졌다가 허겁지겁 뛰어온다.
 	trip_t-=dt
 	if show==1 and trip_t<=0. and trip<=0. and f==null and R.state=="ground" and R.v.length()>8. and fin<=0. and game.mode=="play":

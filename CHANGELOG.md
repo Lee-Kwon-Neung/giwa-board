@@ -67,3 +67,13 @@
 - fight.gd: evolve()가 cinema로 넘기고 landed_evo()로 돌아온다. ding, nap, sky_path. rider.gd: sky.
 - game/backdrop.gdshader(연출 배경), game/brush.gdshader(붓 자국) 추가. film.gdshader에 memory(옛 기억).
 - tools/sound.py: heart, open, evolve8과 효과음. 이름을 붙여 부르면 그것만 굽는다.
+
+## 0.9 · 번개 호랑이와 빨간 목도리 (2026-12-26)
+
+- 이유: 소유자가 주인공과 파트너에 매력이 없다고 했고, 열혈 소년만화 주인공들을 참고해 크게 바꿔 달라고 했다. 공통점(한눈에 알아보는 머리 모양, 상징 소품, 강한 색 두세 가지, 자신 있는 표정)만 따르고 모습은 모두 새로 지었다.
+- tools/shapes.py: hair_hero와 streak을 새로 만들고, 솔이의 옷 hjacket부터 hsole까지 추가. BIGHEAD 표가 pal2~4의 머리 뼈에 붙은 점만 목을 중심으로 키운다(뼈 자리도 creatures.py go()에서 함께 옮긴다).
+- tools/creatures.py: pal1~4를 다시 그렸다. zhorn(번개 뿔), bars(줄무늬). 뼈 번호는 그대로라 fight.gd pose_pal()과 cinema.gd는 고치지 않았다.
+- tools/faces.py: 솔이 눈매, 눈썹, 반창고, 송곳니. 파트너 얼굴 pal(). cut.png는 여덟 줄이고 뒤의 셋이 힘센 갈래다(hud.gd cutin()).
+- game/doll.gd: wear "hero" 한 벌. game/hero.gd: LOOK, 허리 끈 대신 목도리 두 가닥.
+- cel.gdshader: hue는 이제 각도가 아니라 켜고 끄는 값이다. 푸른색만 주황으로 바꿔 목도리와 금색은 그대로 둔다.
+- tests/play.gd: 묘기 의뢰 시험이 앞 의뢰의 묘기 수에 따라 가끔 실패하던 것을 고쳤다. 게임의 문제는 아니었다.
