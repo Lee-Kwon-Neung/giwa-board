@@ -1,6 +1,8 @@
 extends RefCounted
 # 도형을 모아 한 덩어리 그림(면), 먹선 껍데기, 부딪히는 면으로 만든다.
-# 무늬 번호는 cel.gdshader와 같다: 0 민무늬 1 기와 2 벽돌 3 돌 4 아스팔트 5 나무 7 창 8 풀 9 빛 11 살문 12 시멘트 13 막새
+# 무늬 번호는 cel.gdshader와 같다: 0 민무늬 1 골판 2 벽돌 3 축대 4 아스팔트 5 나무 7 창 8 잎 9 빛 12 시멘트 13 보도블록
+# 15 간판(atlas) 16 창 달린 벽 17 얼굴 19 가게 안 20 옥상 바닥 21 셔터 22 먼 건물 23 벽돌에 창
+const Signs=preload("res://signs.gd")
 static var CEL
 static var INK
 var p=PackedVector3Array()
@@ -19,11 +21,16 @@ var at=Transform3D.IDENTITY
 var hard=true
 var ink=1.0
 var mark=0
+# 뼈대: 0 이상이면 다음 도형이 그 뼈를 따라 움직인다.
+var bone=-1
+var bn=PackedInt32Array()
+var hb=PackedInt32Array()
 
 static func mats():
 	if CEL==null:
 		CEL=ShaderMaterial.new()
 		CEL.shader=load("res://cel.gdshader")
+		CEL.set_shader_parameter("atlas",load("res://art/atlas.png"))
 		INK=ShaderMaterial.new()
 		INK.shader=load("res://ink.gdshader")
 
@@ -54,6 +61,7 @@ func done(only=null):
 		hp.append(p[i])
 		hn.append(dir[(p[i]*200.).round()])
 		hc.append(Color(ink,0,0))
+		if bone>=0: hb.append_array([bone,0,0,0])
 
 func tri(a,b,d,co,ua=Vector2.ZERO,ub=Vector2.ZERO,ud=Vector2.ZERO,na=null,nb=null,nd=null,ea=Vector2(.5,.5),eb=Vector2(.5,.5),ed=Vector2(.5,.5)):
 	# a,b,d는 앞에서 볼 때 시계 반대 방향
@@ -69,6 +77,7 @@ func tri(a,b,d,co,ua=Vector2.ZERO,ub=Vector2.ZERO,ud=Vector2.ZERO,na=null,nb=nul
 		n.append(m if q[2]==null else (at.basis*q[2]).normalized())
 		col.append(co)
 		uv2.append(q[3])
+		if bone>=0: bn.append_array([bone,0,0,0])
 	if hard:
 		if roofing: tiles.append_array([a,d,b])
 		else: solid.append_array([a,d,b])
@@ -183,6 +192,28 @@ func ball(o,r,s,kind=0,nu=10,nv=7,bump=0.,seed_=0):
 			if j<nv-1: tri(v[0],v[2],v[3],co,u[0],u[2],u[3],m[0],m[2],m[3])
 	done()
 
+# 간판. o는 가운데, 앞은 +z. w만 주면 비율대로.
+func sign_(name_,o,w,h=0.,deep=.14,back="2a2438"):
+	var r=Signs.AT[name_]
+	if h<=0.: h=w*r[3]/float(r[2])
+	if deep>0.: box(o-Vector3(0,h*.5,deep*.5),Vector3(w,h,deep),back,0)
+	var z=.012
+	var a=Vector2(r[0]+1,r[1]+r[3]-1)/Vector2(2048,1536)
+	var b=Vector2(r[0]+r[2]-1,r[1]+1)/Vector2(2048,1536)
+	var co=c("ffffff",15)
+	var v=[o+Vector3(-w*.5,-h*.5,z),o+Vector3(w*.5,-h*.5,z),o+Vector3(w*.5,h*.5,z),o+Vector3(-w*.5,h*.5,z)]
+	var was=hard
+	hard=false
+	tri(v[0],v[1],v[2],co,a,Vector2(b.x,a.y),b)
+	tri(v[0],v[2],v[3],co,a,b,Vector2(a.x,b.y))
+	hard=was
+
+func weights(n_):
+	var w=PackedFloat32Array()
+	w.resize(n_*4)
+	for i in n_: w[i*4]=1.
+	return w
+
 func mesh():
 	mats()
 	var out=ArrayMesh.new()
@@ -194,6 +225,9 @@ func mesh():
 		a[Mesh.ARRAY_COLOR]=col
 		a[Mesh.ARRAY_TEX_UV]=uv
 		a[Mesh.ARRAY_TEX_UV2]=uv2
+		if bn.size():
+			a[Mesh.ARRAY_BONES]=bn
+			a[Mesh.ARRAY_WEIGHTS]=weights(p.size())
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
 		out.surface_set_material(0,CEL)
 	if hp.size():
@@ -202,6 +236,9 @@ func mesh():
 		a[Mesh.ARRAY_VERTEX]=hp
 		a[Mesh.ARRAY_NORMAL]=hn
 		a[Mesh.ARRAY_COLOR]=hc
+		if hb.size():
+			a[Mesh.ARRAY_BONES]=hb
+			a[Mesh.ARRAY_WEIGHTS]=weights(hp.size())
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
 		out.surface_set_material(out.get_surface_count()-1,INK)
 	return out
@@ -210,3 +247,17 @@ func node():
 	var m=MeshInstance3D.new()
 	m.mesh=mesh()
 	return m
+
+# 뼈대를 따르는 몸. 뼈는 서로 이어지지 않고 자리마다 따로 놓는다. 재질을 따로 가져서 번쩍임과 표정을 바꿀 수 있다.
+func puppet(bones,own=true):
+	var sk=Skeleton3D.new()
+	for i in bones: sk.add_bone("b%d"%i)
+	var m=MeshInstance3D.new()
+	m.mesh=mesh()
+	m.custom_aabb=AABB(Vector3(-2.5,-1,-2.5),Vector3(5,5,5))
+	if own:
+		for i in m.mesh.get_surface_count(): m.set_surface_override_material(i,(CEL if i==0 else INK).duplicate())
+	sk.add_child(m)
+	m.skeleton=NodePath("..")
+	sk.set_meta("body",m)
+	return sk

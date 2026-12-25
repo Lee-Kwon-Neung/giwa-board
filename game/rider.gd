@@ -1,9 +1,9 @@
 extends Node3D
 # 보드 타는 사람의 움직임. 땅, 비탈, 벽, 지붕을 모두 같은 방법으로 탄다: 발밑 면의 방향 n을 따라 붙는다.
 const G=24.
-const TOP=14.5
-const FAST=24.
-const JUMP=9.2
+const TOP=18.
+const FAST=30.
+const JUMP=9.6
 var town
 var space
 var pos=Vector3(0,0,34)
@@ -16,7 +16,7 @@ var wish=Vector3.ZERO
 var hold=false             # 뛰기 단추를 누르고 있는지
 var want=0.                # 뛰기 단추를 누른 뒤 남은 여유
 var coyote=0.
-var twice=true             # 도깨비 도약이 남았는지
+var twice=true             # 공중 도약이 남았는지
 var wall=0.
 var free=0.                # 벽에서 떨어진 직후에는 다시 붙지 않는다
 var cool=0.
@@ -38,7 +38,34 @@ var walls_run=0.
 var roof_t=0.
 var told_wall=false
 var told_roof=false
+var on_roof=false
+var push=0.                # 발로 미는 동작의 어디쯤인지 0~1
+var pushing=0.             # 지금 밀고 있는 정도
+var kicked=false
+var stun=0.
 signal did(what,data)
+
+# 몬스터에게 부딪혀 튕겨 난다.
+func knock(d):
+	v=Vector3(d.x,0,d.z).normalized()*8.5+Vector3.UP*6.
+	state="air"
+	on_roof=false
+	boost=0.
+	spin=0.
+	stun=.55
+	cool=.4
+	free=.3
+	spirit=maxf(0.,spirit-18.)
+	did.emit("hurt",0)
+
+# 밟고 튀어 오른다.
+func bounce(up_=11.):
+	v.y=up_
+	state="air"
+	twice=true
+	cool=.15
+	free=.1
+	squash=-.7
 
 func ray(a,b):
 	var q=PhysicsRayQueryParameters3D.create(a,b)
@@ -59,7 +86,9 @@ func tick(dt):
 	cool-=dt
 	boost-=dt
 	coyote-=dt
+	stun-=dt
 	slide=maxf(0.,slide-dt*3.)
+	if stun>0.: wish*=.15
 	squash=move_toward(squash,0.,dt*3.)
 	if spin>0.:
 		spin=maxf(0.,spin-dt*2.1)
@@ -74,7 +103,7 @@ func tick(dt):
 	ahead=(ahead-up*ahead.dot(up))
 	ahead=ahead.normalized() if ahead.length()>.05 else up.cross(Vector3.RIGHT if absf(up.x)<.8 else Vector3.FORWARD).normalized()
 	spirit=minf(100.,spirit+dt*2.5)
-	# 마을 밖으로 나가려 하면 도깨비 바람이 안으로 민다.
+	# 마을 밖으로 나가려 하면 바람이 안으로 민다.
 	var ox=maxf(0.,absf(pos.x)-46.6)
 	var oz=maxf(0.,maxf(pos.z-70.6,-80.6-pos.z))
 	if ox+oz>0.:
@@ -104,7 +133,7 @@ func ground(dt):
 	airtime=0.
 	var steep=n.y<.45
 	var sp=v.length()
-	# 면을 따라 흐르는 중력. 벽에서는 도깨비 기운으로 덜 미끄러진다.
+	# 면을 따라 흐르는 중력. 벽에서는 전기 기운으로 덜 미끄러진다.
 	var g=Vector3.DOWN*G
 	g-=n*g.dot(n)
 	v+=g*dt*(.5 if steep else .85)
@@ -126,9 +155,24 @@ func ground(dt):
 			lean=lerpf(lean,clampf(a,-1.,1.),1.-exp(-dt*8.))
 			f=f.rotated(n,turn)
 			v=f*sp
-			if sp<cap: v+=f*(24. if boost>0. else 11.5)*wish.length()*dt*(.75 if steep else 1.)
+			var hard_=boost>0.
+			if sp<cap: v+=f*(34. if hard_ else 8.)*wish.length()*dt*(.75 if steep else 1.)
+			# 발로 땅을 찰 때마다 한 번씩 훅 나간다.
+			if not hard_ and not steep and sp<TOP*.94:
+				pushing=minf(1.,pushing+dt*6.)
+				push+=dt*lerpf(1.5,2.1,sp/TOP)
+				if push>=1.:
+					push-=1.
+					kicked=false
+				if push>.24 and not kicked:
+					kicked=true
+					v+=f*minf(3.6,TOP-sp)*wish.length()
+					did.emit("push",0)
+			elif push>0. and pushing>0.: end_push(dt)
 		v*=exp(-dt*.1)
-	else: v*=exp(-dt*.42)
+	else:
+		v*=exp(-dt*.42)
+		end_push(dt)
 	sp=v.length()
 	if sp>cap: v*=exp(-dt*.7)
 	if want>0.: return jump()
@@ -156,13 +200,25 @@ func ground(dt):
 		roof_t+=dt
 		if roof_t>.3 and not told_roof:
 			told_roof=true
-			did.emit("trick",["지붕타기",100])
+			did.emit("trick",["옥상 질주",100])
 	else:
 		roof_t=0.
 		told_roof=false
-var on_roof=false
+
+
+func end_push(dt):
+	# 하던 발차기는 마치고 선다.
+	if pushing<=0.: return
+	push+=dt*2.2
+	if push>=1.:
+		push=0.
+		pushing=0.
+		kicked=false
 
 func leave():
+	pushing=0.
+	push=0.
+	kicked=false
 	state="air"
 	on_roof=false
 	coyote=0.
@@ -258,13 +314,13 @@ func flip():
 			spin=1.
 			spins+=1
 			spirit=minf(100.,spirit+6.)
-			did.emit("trick",[["뒤집기","회오리","학날개","달맞이"][spins%4],90])
+			did.emit("trick",[["뒤집기","회오리","학날개","번개돌기"][spins%4],90])
 			did.emit("flip",0)
 	elif spirit>=22.:
 		spirit-=22.
-		boost=1.15
+		boost=1.25
 		var f=v.normalized() if v.length()>1. else ahead
-		v=f*maxf(v.length()+7.,17.)
+		v=f*maxf(v.length()+9.,24.)
 		did.emit("boost",0)
 	else: did.emit("empty",0)
 
@@ -355,16 +411,16 @@ func spot(r,s):
 
 func catch():
 	for r in town.rails:
-		if v.y>=4.5 and r.kind!="달빛길": continue
+		if v.y>=4.5 and r.kind!="네온 노선": continue
 		if not r.box.has_point(pos): continue
 		var q=nearest(r,pos+Vector3(0,.1,0))
-		if q[0]>(1.7 if r.kind=="달빛길" else (1.15 if v.y<0. else .8)): continue
+		if q[0]>(1.7 if r.kind=="네온 노선" else (1.15 if v.y<0. else .8)): continue
 		var s=spot(r,q[1])
-		if s[0].y>pos.y+(1.6 if r.kind=="달빛길" else .75): continue
+		if s[0].y>pos.y+(1.6 if r.kind=="네온 노선" else .75): continue
 		var flat=Vector3(v.x,0,v.z)
 		var along=v.dot(s[1])
 		# 처마와 턱은 나란히 갈 때만 탄다. 그래야 지붕에 그냥 내릴 수 있다.
-		if r.kind in ["처마","턱","개울 턱","용마루","옥상 난간"] and absf(along)<flat.length()*.72: continue
+		if r.kind in ["턱","스케이트장 턱","옥상 난간","차 지붕","고가 난간"] and absf(along)<flat.length()*.72: continue
 		if flat.length()<1.5: along=ahead.dot(s[1])
 		var len_=r.run[-1]
 		dir=1. if along>=0. else -1.
@@ -387,10 +443,10 @@ func grind(dt):
 	var s=spot(line,where)
 	var t=s[1]*dir
 	pace+=-t.y*G*.55*dt
-	if wish.length()>.1 and wish.dot(t)>.2: pace=minf(maxf(pace,13.),pace+7.*dt)
+	if wish.length()>.1 and wish.dot(t)>.2: pace=minf(maxf(pace,15.),pace+8.*dt)
 	pace=clampf(pace,6.5,FAST)
-	if boost>0.: pace=maxf(pace,19.)
-	if line.kind=="달빛길": pace=clampf(pace,14.,19.)
+	if boost>0.: pace=maxf(pace,24.)
+	if line.kind=="네온 노선": pace=clampf(pace,16.,22.)
 	where+=pace*dir*dt
 	v=t*pace
 	if want>0.:

@@ -25,38 +25,47 @@ def fx():
     t=T(.9); save('wisp',sum(a*np.exp(-t*d)*np.sin(2*np.pi*f*t) for f,a,d in ((1174.7,1,6),(2349.3,.5,9),(3520,.25,13),(1760,.6,7))),.6)
     t=T(.3); save('rail',np.exp(-t*24)*sum(np.sin(2*np.pi*f*t) for f in (1240,2210,3370))+np.exp(-t*50)*noise(.3))
     t=T(.25); save('no',np.exp(-t*12)*np.sign(np.sin(2*np.pi*150*t))*.5,.35)
+    t=T(.2); save('push',np.exp(-t*30)*bp(noise(.2),300,1600)+np.exp(-t*40)*sweep(140,70,.2)*.8,.7)
+    t=T(.32); z=np.sign(np.sin(2*np.pi*np.cumsum(1400*np.exp(-t*9)+160+500*lp(noise(.32),90))/R)); save('zap',np.exp(-t*12)*(z*.5+bp(noise(.32),2500,9000)*.8),.7)
+    t=T(1.1); save('thunder',np.exp(-t*4.5)*lp(noise(1.1),420)*3+np.exp(-t*22)*noise(1.1)*1.1+np.exp(-t*6)*sweep(120,38,1.1))
+    t=T(.55); save('bam',np.tanh(3*(np.exp(-t*13)*sweep(230,45,.55)*1.3+np.exp(-t*38)*noise(.55)+np.exp(-t*18)*bp(noise(.55),600,2400)*.6)),.95)
+    t=T(1.7); a=sum(np.sin(2*np.pi*np.cumsum(f*2**(np.minimum(t/.95,1)*1.0))/R)*(.5+.5*np.sin(2*np.pi*(6+10*t)*t)) for f in (220,277.2,329.6)); b=(t>.95)*np.exp(-np.maximum(t-.95,0)*4)*(sum(np.sin(2*np.pi*f*t) for f in (880,1108.7,1318.5,1760))+lp(noise(1.7),900)*3); save('evolve',a*(t<.98)*np.minimum(t*3,1)*.5+b*.7)
+    t=T(.8); save('ready',sum((t>d)*np.exp(-np.maximum(t-d,0)*7)*np.sin(2*np.pi*f*t) for d,f in ((0,880),(.1,1108.7),(.2,1318.5),(.3,1760))),.6)
+    t=T(1.3); save('roar',np.tanh(4*np.sin(np.pi*np.minimum(t/1.3,1))**.5*(np.sin(2*np.pi*np.cumsum(95-30*t+14*np.sin(2*np.pi*27*t))/R)+lp(noise(1.3),500))),.8)
+    t=T(.4); save('hurt',np.exp(-t*9)*np.sign(sweep(520,120,.4))*.5+np.exp(-t*25)*noise(.4)*.7,.6)
 S=dict(C=0,D=2,E=4,F=5,G=7,A=9,B=11)
 def N(q): a=1+(len(q)>2); return S[q[0]]+(1 if '#' in q else -1 if 'b' in q[1:] else 0)+12*(int(q[-1])+1)
 def song():
-    """달빛골목: 라단조 다섯 음 가락. 북과 가야금 자리에 고토, 대금 자리에 샤쿠하치 음색을 쓰고 빠른 북장단에 얹었다"""
-    bpm=138; ev=[]; rr=random.Random(3)
-    def put(c,t,n,d,v): ev.append((c,t+rr.uniform(-.006,.006),n,d,int(max(1,min(127,v+rr.uniform(-6,6))))))
-    ch=['D3','D3','Bb2','C3','D3','G2','Bb2','A2']*2+['G2','A2','Bb2','C3','G2','A2','D3','D3']+['Bb2','C3','D3','D3','Bb2','C3','A2','A2']
-    lead={8:'D5/1.5 F5/.5 G5/1 A5/1',9:'C6/.5 A5/1.5 G5/1 F5/1',10:'G5/1.5 F5/.5 D5/2',11:'r/1 C5/.5 D5/.5 F5/1 G5/1',12:'A5/1.5 C6/.5 D6/1 C6/1',13:'A5/.5 G5/1.5 F5/1 G5/1',14:'D5/3 F5/.5 G5/.5',15:'A5/4',
-      16:'D6/1 C6/.5 A5/.5 G5/1 A5/1',17:'E5/1.5 G5/.5 A5/2',18:'F5/1 G5/.5 A5/.5 D6/2',19:'C6/1 A5/1 G5/1 E5/1',20:'D6/.5 D6/.5 C6/.5 A5/.5 G5/1 F5/1',21:'E5/1 A5/1 C6/1 A5/1',22:'D5/3 A4/1',23:'D5/4',
-      24:'F6/1 D6/1 C6/.5 A5/1.5',25:'G5/1 C6/1 E6/1 C6/1',26:'D6/2 A5/1 F5/1',27:'G5/.5 A5/.5 C6/1 A5/2',28:'F5/.5 G5/.5 A5/.5 C6/.5 D6/2',29:'E6/1 D6/.5 C6/.5 G5/2',30:'A5/3 G5/.5 E5/.5',31:'A5/4'}
-    scale=[0,3,5,7,10]
+    """번개동: 이 게임을 위해 새로 쓴 곡. 가단조에서 시작해 후렴에서 다장조로 열린다. 신스 베이스, 전자 기타, 건반 위에 빠른 드럼"""
+    bpm=152; ev=[]; rr=random.Random(3)
+    def put(c,t,n,d,v): ev.append((c,t+rr.uniform(-.004,.004),n,d,int(max(1,min(127,v+rr.uniform(-6,6))))))
+    A=['Am','Am','F','G']*2; B=['Am','Em','F','C','Dm','Am','Bb','E']; C=['F','G','Em','Am','F','G','C','C','F','G','E','Am','Dm','F','G','G']
+    ch=A+B+C+['Am','F','C','G']*2
+    TR=dict(Am='A2 0 3 7',F='F2 0 4 7',G='G2 0 4 7',Em='E2 0 3 7',C='C3 0 4 7',Dm='D3 0 3 7',Bb='Bb2 0 4 7',E='E2 0 4 7')
+    lead={8:'A4/.75 C5/.75 E5/.5 D5/1 C5/.5 B4/.5',9:'B4/.75 G4/.75 E4/.5 G4/2',10:'A4/.75 C5/.75 F5/.5 E5/1 D5/.5 C5/.5',11:'E5/1.5 D5/.5 C5/2',12:'D5/.75 F5/.75 A5/.5 G5/1 F5/.5 E5/.5',13:'E5/.75 C5/.75 A4/.5 C5/2',14:'D5/.5 D5/.5 F5/.5 Bb5/1 A5/.5 F5/1',15:'G#5/1.5 B5/.5 E5/1 r/1',
+      16:'A5/1.5 C6/.5 A5/.5 G5/.5 F5/1',17:'G5/1.5 B5/.5 G5/.5 F5/.5 D5/1',18:'G5/1 E5/.5 G5/1 B5/.5 A5/1',19:'A5/3 E5/.5 G5/.5',20:'A5/1.5 C6/.5 D6/.5 C6/.5 A5/1',21:'B5/1 G5/.5 B5/1 D6/.5 B5/1',22:'C6/3 G5/.5 A5/.5',23:'C6/1 B5/.5 G5/.5 E5/2',
+      24:'A5/1.5 C6/.5 A5/.5 G5/.5 F5/1',25:'G5/1.5 B5/.5 D6/.5 B5/.5 G5/1',26:'E6/1 D6/.5 B5/1 G#5/.5 B5/1',27:'C6/1 A5/1 E5/1 A5/1',28:'F5/.5 A5/.5 D6/1 C6/.5 A5/.5 F5/1',29:'A5/.5 C6/.5 F6/1 E6/.5 C6/.5 A5/1',30:'D6/2 B5/1 G5/1',31:'B5/1 D6/1 G6/2'}
     for i,b in enumerate(ch):
-        t=i*4; r=N(b); q=[N(b)+12,N(b)+19,N(b)+24,N(b)+31]
-        for k,u in enumerate((0,.75,1.5,2,2.75,3.5)): put(0,t+u,r-12 if k in (0,3) else r,.4,104)        # 베이스
-        pat=(0,2,1,3,2,1,3,2,0,2,3,1,2,3,1,2)                                                              # 고토 16분음
+        t=i*4; q=TR[b].split(); r=N(q[0]); iv=[int(x) for x in q[1:]]; hot=16<=i<32
+        for k in range(8): put(0,t+k*.5,r-12+(12 if k in (3,6) else 0),.4,108 if k%2==0 else 92)
+        arp=[r+12+iv[0],r+12+iv[1],r+12+iv[2],r+24+iv[0],r+12+iv[2],r+24+iv[1],r+24+iv[0],r+12+iv[2]]
         for k in range(16):
-            if i>=2 or k%2==0: put(1,t+k*.25,q[pat[k]]+(12 if k in (7,15) and i%2 else 0),.5,62+(16 if k%4==0 else 0))
-        if i>=4:
-            for u in (.5,1.5,2.5,3.25): [put(2,t+u,n,.22,60) for n in (r+12,r+19,r+24)]                     # 샤미센 뜯기
-        for u,v in ((0,120),(.75,84),(1.5,100),(2.5,112),(3,80),(3.5,96)): put(3,t+u,38 if u!=2.5 else 45,.5,v)  # 큰북
-        if i>=2:
-            for u in (0,1,2,3): put(9,t+u,36,.2,108); put(9,t+u+.5,42,.1,64); put(9,t+u+.25,42,.1,36); put(9,t+u+.75,42,.1,40)
-            for u in (1,3): put(9,t+u,40,.2,104)
-        if i%8==7: [put(9,t+3+k*.25,n,.2,96+k*6) for k,n in enumerate((48,47,45,43))]
-        if i%8==0: put(9,t,49,1.,92)
+            if i>=4 or k%2==0: put(1,t+k*.25,arp[k%8]+(12 if hot and k>7 else 0),.22,58+(18 if k%4==0 else 0))
+        if i>=8:
+            for u,d in (((0,1.4),(1.5,.9),(2.5,1.4)) if hot else ((0,.2),(.75,.2),(1.5,.2),(2.5,.2),(3.25,.2))): [put(2,t+u,n,d,82 if hot else 66) for n in (r,r+7,r+12)]
+        if hot: [put(3,t,n,3.9,62) for n in (r+12+iv[0],r+12+iv[1],r+12+iv[2])]
+        for u in range(4): put(9,t+u,36,.2,116); put(9,t+u+.5,46 if hot else 42,.2,66); put(9,t+u+.25,42,.1,34); put(9,t+u+.75,42,.1,40)
+        for u in (1,3): put(9,t+u,40,.2,112); put(9,t+u,39,.2,70)
+        if i%2: put(9,t+2.75,36,.2,96)
+        if i%8==7: [put(9,t+3+k*.25,n,.2,92+k*8) for k,n in enumerate((50,48,45,43))]
+        if i%8==0: put(9,t,49,1.,100)
         if i in lead:
             u=t
             for m in lead[i].split():
                 n,d=m.split('/'); d=float(d)
-                if n!='r': put(4,u,N(n),d*.95,102); (put(5,u,N(n)-12,d*.9,72) if i>=16 else 0)
+                if n!='r': put(4,u,N(n),d*.92,104); (put(5,u,N(n)-12,d*.9,74) if hot else 0)
                 u+=d
-    prog={0:(33,104,64,20),1:(107,92,44,50),2:(106,74,86,40),3:(116,110,64,50),4:(77,112,64,70),5:(48,70,64,70),9:(16,96,64,30)}; tr=[]
+    prog={0:(38,108,64,10),1:(81,58,42,40),2:(30,64,88,30),3:(50,66,64,60),4:(80,96,64,50),5:(56,58,54,50),9:(16,104,64,20)}; tr=[]
     for c,(p,v,pan,rev) in prog.items():
         tr.append((0,0,bytes([0xC0|c,p])))
         for k,x in ((7,v),(10,pan),(91,rev)): tr.append((0,0,bytes([0xB0|c,k,x])))

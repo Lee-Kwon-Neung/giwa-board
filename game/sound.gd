@@ -10,7 +10,7 @@ var clip={}
 var next=0
 
 func _ready():
-	for n in ["jump","land","twice","flip","boost","pad","wisp","rail","no"]: clip[n]=load("res://sound/%s.wav"%n)
+	for n in ["jump","land","twice","flip","boost","pad","wisp","rail","no","push","zap","thunder","bam","evolve","ready","roar","hurt"]: clip[n]=load("res://sound/%s.wav"%n)
 	for n in ["roll","grind","wind"]:
 		var s=load("res://sound/%s.wav"%n).duplicate()
 		s.loop_mode=AudioStreamWAV.LOOP_FORWARD
@@ -25,7 +25,7 @@ func _ready():
 	music.stream=m
 	music.volume_db=-11.
 	add_child(music)
-	for i in 8:
+	for i in 12:
 		pool.append(AudioStreamPlayer.new())
 		add_child(pool[i])
 
@@ -57,13 +57,15 @@ func hear(what,data):
 		"land": hit("land",-14.+data*9.,1.2-data*.3)
 		"twice","flip","boost","pad","rail": hit(what,{"twice":-8.,"flip":-10.,"boost":-6.,"pad":-5.,"rail":-9.}[what],randf_range(.96,1.05))
 		"empty": hit("no",-12.)
+		"push": hit("push",-13.,randf_range(.9,1.12))
+		"hurt": hit("hurt",-6.)
 
 func run(dt):
 	var r=game.rider
 	var sp=r.v.length()
-	var want={"roll":clampf(sp/14.,0.,1.)*.5 if r.state=="ground" else 0.,"grind":.34 if r.state=="rail" else 0.,"wind":clampf((sp-9.)/14.,0.,1.)*.5}
+	var want={"roll":clampf(sp/16.,0.,1.)*.55 if r.state=="ground" else 0.,"grind":.34 if r.state=="rail" else 0.,"wind":clampf((sp-10.)/16.,0.,1.)*.7}
 	for k in loops:
 		var a=loops[k]
 		a[1]=lerpf(a[1],want[k] if game.mode=="play" else 0.,1.-exp(-dt*14.))
 		a[0].volume_db=linear_to_db(maxf(a[1],.0001))
-		a[0].pitch_scale=clampf(.7+sp*.035,.7,1.6)
+		a[0].pitch_scale=clampf(.7+sp*.032,.7,1.7)

@@ -1,19 +1,30 @@
 extends Node3D
-# 달빛골목. 모든 길과 지붕을 여기서 짓는다. 단위는 미터, 북쪽(-z)으로 갈수록 언덕이다.
+# 번개동. 네온 켜진 밤의 한국 동네. 단위는 미터, 북쪽(-z)으로 갈수록 언덕이다.
 const Kit=preload("res://kit.gd")
-const GIWA="566079"
-const GIWA2="4d6b68"
-const GIWA3="6d5468"
-const PLASTER="e2cfae"
-const WOOD="9a5a3c"
-const STONE="b7a58f"
-var rails=[]      # 탈 수 있는 선 {pts, kind, box}
-var pads=[]       # 장승 도약대 [자리, 솟는 빠르기]
+const CREAM="f2dcae"
+const BRICK="d8704e"
+const PEACH="f8a890"
+const SKY_="8cc4ee"
+const LEMON="f8d068"
+const MINT="98dcb8"
+const LILAC="c0a8f4"
+const STONE="9aa2b8"
+const ROAD="566a92"
+const WALK="c0b0b4"
+const NEON="7ff4ff"
+var rails=[]      # 탈 수 있는 선 {pts, kind, box, run}
+var pads=[]       # 환풍구 [자리, 솟는 빠르기]
 var wisps=[]      # 도깨비불 자리
+var walks=[]      # 사람들이 도는 길
+var stands=[]     # 서 있거나 앉은 사람 [자리, 방향, 동작, 사람 번호]
+var dens=[]       # 몬스터가 나오는 자리
 var body=StaticBody3D.new()
 var roofs=StaticBody3D.new()
 var k
 var thin=Kit.new()   # 전선처럼 가는 것: 그림자를 만들지 않는다
+var glowing=[]       # 바닥 불빛 [자리, 반지름, 색, 세기]
+var train
+var r_=RandomNumberGenerator.new()
 
 func start(): k=Kit.new()
 func finish():
@@ -30,6 +41,9 @@ static func climb(z):
 	# 언덕길 높이: z 10에서 0, z -40에서 12
 	var t=clampf((10.-z)/50.,0.,1.)
 	return 12.*t*t*(3.-2.*t)
+static func terrace(z): return 1.6 if z>-8 else (6. if z>-24 else (10.6 if z>-40 else 12.))
+func q3(x,y,z): return Vector3(x,y,z)
+func turn(a,o): return Transform3D(Basis(Vector3.UP,a),o)
 
 func rail(pts,kind="난간"):
 	var a=PackedVector3Array()
@@ -41,105 +55,139 @@ func rail(pts,kind="난간"):
 		lo=lo.min(a[i])
 		hi=hi.max(a[i])
 		run.append(run[-1]+a[i].distance_to(a[i-1]))
-	rails.append({"pts":a,"kind":kind,"run":run,"box":AABB(lo-Vector3.ONE*1.6,hi-lo+Vector3.ONE*3.2)})
+	rails.append({"pts":a,"kind":kind,"run":run,"box":AABB(lo-Vector3.ONE*1.8,hi-lo+Vector3.ONE*3.6)})
 
-func roof(xf,w,d,h,s,lift=.7):
-	var keep=k.at
-	for side in 2:
-		k.at=keep*xf*Transform3D(Basis(Vector3.UP,PI*side),Vector3.ZERO)
-		k.begin()
-		var pt=func(u,q):
-			var x=u*2.-1.
-			return Vector3(x*w*.5,h*pow(q,1.5)+lift*pow(absf(x),3.)*(1.-.65*q),(1.-q)*d*.5)
-		var span=Vector2(w,sqrt(d*d*.25+h*h))
-		k.hard=true
-		k.roofing=true
-		k.grid(pt,12,7,s,1,func(u,q): return Vector2(u*span.x,(1.-q)*span.y))
-		k.hard=false
-		k.roofing=false
-		k.grid(func(u,q): return pt.call(1.-u,q)-Vector3(0,.26,0),12,3,"6b4436",5,func(u,q): return Vector2(u*span.x,q*span.y))
-		for i in 12:
-			var a=pt.call(i/12.,0.)
-			var b=pt.call((i+1)/12.,0.)
-			var x0=i/12.*w
-			var x1=(i+1)/12.*w
-			var co=k.c(s,13)
-			var dn=Vector3(0,-.26,0)
-			k.tri(a+dn,b+dn,b,co,Vector2(x0,0),Vector2(x1,0),Vector2(x1,.26))
-			k.tri(a+dn,b,a,co,Vector2(x0,0),Vector2(x1,.26),Vector2(x0,.26))
-		for i in 7:
-			var dn=Vector3(0,-.26,0)
-			var a=pt.call(1.,i/7.)
-			var b=pt.call(1.,(i+1)/7.)
-			k.quad(a+dn,b+dn,b,a,k.c(s,0))
-			a=pt.call(0.,i/7.)
-			b=pt.call(0.,(i+1)/7.)
-			k.quad(b+dn,a+dn,a,b,k.c(s,0))
-		k.done()
-		var eave=[]
-		for i in 13: eave.append(pt.call(i/12.,0.)+Vector3(0,.02,0))
-		rail(eave,"처마")
-	k.at=keep*xf
-	var top=[]
-	for i in 11:
-		var x=i/5.-1.
-		top.append(Vector3(x*(w*.5-.1),h+lift*pow(absf(x),3.)*.35,0))
-	for i in 10:
-		var a=top[i]
-		var b=top[i+1]
-		k.hexa([a+Vector3(0,-.1,.17),b+Vector3(0,-.1,.17),b+Vector3(0,-.1,-.17),a+Vector3(0,-.1,-.17),a+Vector3(0,.3,.12),b+Vector3(0,.3,.12),b+Vector3(0,.3,-.12),a+Vector3(0,.3,-.12)],s,0)
-	for e in [top[0],top[10]]: k.ball(e+Vector3(0,.3,0),Vector3(.2,.34,.24),s,0,7,5)
-	rail(top.map(func(q): return q+Vector3(0,.32,0)),"용마루")
-	k.hard=true
-	k.at=keep
-
-# 한옥. 앞은 +z.
-func hanok(xf,w,d,hw,h,s=GIWA,wall_=PLASTER):
-	var keep=k.at
-	k.at=keep*xf
-	k.box(Vector3.ZERO,Vector3(w+1.,.5,d+1.2),STONE,3,["cbbba4",12])
-	k.box(Vector3(0,.5,0),Vector3(w,hw,d),wall_,0)
+func lamp(o,r,s,a=.5): glowing.append([k.at*o,r,Color(s),a])
+func soft(f):
 	k.hard=false
-	var n=maxi(3,int(w/2.2))
-	for i in n+1:
-		var x=(float(i)/n-.5)*w
-		for z in [d*.5+.03,-d*.5-.03]: k.box(Vector3(x,.5,z),Vector3(.24,hw,.2),WOOD,5)
-	for z in [d*.5+.05,-d*.5-.05]:
-		k.box(Vector3(0,.5+hw-.42,z),Vector3(w+.2,.3,.22),WOOD,5)
-		k.box(Vector3(0,.5,z),Vector3(w+.1,.2,.22),WOOD,5)
-	for i in n:
-		var x=((i+.5)/n-.5)*w
-		var ww=w/n-.5
-		if i%3!=1: k.box(Vector3(x,.75,d*.5+.04),Vector3(ww,hw-1.3,.1),"ffeebc",11)
-		else: k.box(Vector3(x,1.3,d*.5+.04),Vector3(ww*.8,hw-2.1,.1),"ffe2a0",11)
-		if i%2==0: k.box(Vector3(x,1.4,-d*.5-.04),Vector3(ww*.7,hw-2.2,.1),"ffeebc",11)
-	for s_ in [-1,1]:
-		# 박공
-		k.begin()
-		var x=s_*w*.5
-		var a=Vector3(x,.5+hw,d*.5*s_)
-		var b=Vector3(x,.5+hw,-d*.5*s_)
-		k.tri(a,b,Vector3(x,.5+hw+h*.72,0),k.c(wall_,0))
-		k.done()
+	f.call()
 	k.hard=true
-	roof(Transform3D(Basis.IDENTITY,Vector3(0,.42+hw,0)),w+2.2,d+2.8,h,s)
+
+# 평평한 옥상. 난간벽은 사방에 있고 위를 탈 수 있다.
+func rooftop(w,d,h,seed_,s="3fae86"):
+	k.roofing=true
+	k.ink=0.
+	k.begin()
+	k.quad(q3(-w*.5,h+.04,d*.5),q3(w*.5,h+.04,d*.5),q3(w*.5,h+.04,-d*.5),q3(-w*.5,h+.04,-d*.5),k.c(s,20))
+	k.ink=1.
+	k.roofing=false
+	for q in [[0,d*.5-.1,w,.2],[0,-d*.5+.1,w,.2],[w*.5-.1,0,.2,d],[-w*.5+.1,0,.2,d]]: k.box(q3(q[0],h-.02,q[1]),q3(q[2],.55,q[3]),"efe9f2",0)
+	for z in [d*.5-.1,-d*.5+.1]: rail([q3(-w*.5,h+.56,z),q3(w*.5,h+.56,z)],"옥상 난간")
+	for x in [w*.5-.1,-w*.5+.1]: rail([q3(x,h+.56,-d*.5),q3(x,h+.56,d*.5)],"옥상 난간")
+	r_.seed=seed_*77+5
+	var tank=["ffd23f","4a9be8","ff8a4a"][seed_%3]
+	var tx=(w*.5-1.3)*(1 if seed_%2 else -1)
+	k.hard=false
+	k.tube(q3(tx,h+.45,-d*.5+1.3),q3(tx,h+1.75,-d*.5+1.3),.72,.8,tank,0,12)
+	k.tube(q3(tx,h+1.75,-d*.5+1.3),q3(tx,h+2.05,-d*.5+1.3),.82,.3,tank,0,12)
+	for a in 4: k.box(q3(tx+cos(a*1.57+.78)*.55,h,-d*.5+1.3+sin(a*1.57+.78)*.55),q3(.1,.46,.1),"6a6480",0)
+	if seed_%3==0:
+		# 빨랫줄
+		for x in [-1.6,1.6]: k.tube(q3(x,h,.6),q3(x,h+1.5,.6),.035,.035,"8a86a0",0,5,false)
+		for i in 4: k.box(q3(-1.2+i*.8,h+.75,.6),q3(.55,.72,.03),["ff8aa8","ffffff","7fc8f0","ffe07a"][i],0)
+	else:
+		k.box(q3(-tx*.6,h,.4),q3(.95,.75,.5),"e6e8ee",0)
+		k.tube(q3(-tx*.6-.2,h+.38,.66),q3(-tx*.6-.2,h+.38,.7),.25,.25,"8a90a8",0,10)
+	k.hard=true
+
+# 빌라. 앞은 +z. 일 층은 필로티 주차장이거나 현관이다.
+func villa(xf,w,d,floors,s=CREAM,kind=16,seed_=0):
+	var keep=k.at
+	k.at=keep*xf
+	var h=floors*2.9
+	k.box(Vector3.ZERO,q3(w,h,d),s,kind)
+	rooftop(w,d,h,seed_)
+	k.hard=false
+	# 현관
+	var ex=(-.25 if seed_%2 else .25)*w
+	k.box(q3(ex,0,d*.5),q3(1.7,2.45,.16),"3a3650",0)
+	k.box(q3(ex,.05,d*.5+.06),q3(1.3,2.15,.14),"ffe6a6",7)
+	k.box(q3(ex,2.5,d*.5+.45),q3(2.2,.14,1.),"efe9f2",0)
+	lamp(q3(ex,.03,d*.5+1.1),2.,"ffcf7a",.45)
+	# 가스관과 층 띠
+	k.tube(q3(w*.5-.25,0,d*.5+.07),q3(w*.5-.25,h-.6,d*.5+.07),.045,.045,"ffd23f",0,5,false)
+	for i in range(1,floors): k.box(q3(0,i*2.9-.1,d*.5+.03),q3(w,.13,.1),"efe9f2",0)
+	k.hard=true
 	k.at=keep
 
-# 돌담. 경사를 따라 비스듬해도 된다.
-func wall(a,b,h=1.5,s=STONE,tile=GIWA):
+# 상가. signs는 층마다 붙는 간판, side는 세로로 튀어나온 간판.
+func shop(xf,w,d,floors,s,kind,signs,side=[],seed_=0,awn="ff6a5a"):
+	var keep=k.at
+	k.at=keep*xf
+	var h=floors*2.9+.6
+	k.box(Vector3.ZERO,q3(w,h,d),s,kind)
+	rooftop(w,d,h,seed_,"5a7fb0")
+	k.hard=false
+	k.box(q3(0,.05,d*.5+.02),q3(w-.6,2.35,.14),"ffe9bc",19)
+	var n=signs.size()
+	var y=2.5
+	for i in n:
+		var sw=minf(w-.5,5.6)
+		k.sign_(signs[i],q3(0 if i==0 else (.4 if i%2 else -.4),y+.62,d*.5+.26),sw,1.18,.22)
+		y+=2.9
+	k.hard=true
+	k.hexa([q3(-w*.47,2.28,d*.5+1.15),q3(w*.47,2.28,d*.5+1.15),q3(w*.47,2.62,d*.5),q3(-w*.47,2.62,d*.5),q3(-w*.47,2.38,d*.5+1.15),q3(w*.47,2.38,d*.5+1.15),q3(w*.47,2.74,d*.5),q3(-w*.47,2.74,d*.5)],awn,5)
+	k.hard=false
+	for i in side.size():
+		var x=(w*.5-.1)*(1 if i%2==0 else -1)
+		var o=q3(x,h*.62+i*.3,d*.5+.75)
+		var was=k.at
+		for a in [0.,PI]:
+			k.at=was*Transform3D(Basis(Vector3.UP,PI*.5+a),o)
+			k.sign_(side[i],q3(0,0,.1),.95,3.4,.1)
+		k.at=was
+		k.box(o+q3(0,-1.2,-.55),q3(.08,.08,.4),"6a6480",0)
+		k.box(o+q3(0,1.2,-.55),q3(.08,.08,.4),"6a6480",0)
+	k.hard=true
+	lamp(q3(0,.03,d*.5+1.8),w*.42,"ffd890",.55)
+	lamp(q3(w*.3,.035,d*.5+3.4),w*.3,["ff5fb0","5fe0ff","a07fff"][seed_%3],.4)
+	k.at=keep
+
+func conv(xf):
+	# 편의점과 파라솔
+	var keep=k.at
+	k.at=keep*xf
+	k.box(Vector3.ZERO,q3(10,3.6,7),"f4f6f8",0)
+	rooftop(10,7,3.6,4,"6a86b0")
+	soft(func():
+		k.box(q3(0,.05,3.52),q3(9.6,2.5,.14),"fff6dc",19)
+		k.sign_("conv",q3(-1.4,3.05,3.72),6.4,1.05,.24)
+		k.box(q3(0,2.52,3.66),q3(10,1.1,.12),"1fa87a",0)
+		k.box(q3(4.1,2.52,3.74),q3(1.7,1.1,.1),"ffe14a",0)
+		for q in [[-2.6,"ff6a7a"],[1.4,"5fc8f0"]]:
+			var o=q3(q[0],0,6.)
+			k.tube(o,o+q3(0,2.3,0),.04,.04,"f4f4f8",0,5,false)
+			k.hard=true
+			k.tube(o+q3(0,2.05,0),o+q3(0,2.6,0),1.35,.05,q[1],0,8)
+			k.hard=false
+			k.tube(o+q3(0,.7,0),o+q3(0,.76,0),.62,.62,"ffffff",0,12)
+			for a in [.6,2.6,4.6]: k.box(o+q3(cos(a)*1.05,0,sin(a)*1.05),q3(.42,.44,.42),q[1],0)
+		k.at=keep*xf*turn(0,q3(-5.7,0,3.1))
+		vend())
+	k.at=keep*xf
+	lamp(q3(0,.03,5.4),5.2,"dffff0",.75)
+	k.at=keep
+
+func vend():
+	k.box(q3(0,0,0),q3(1.1,1.95,.8),"d8342c",0)
+	k.sign_("vend",q3(0,1.,.42),1.02,1.8,0.)
+	lamp(q3(0,.03,1.2),1.5,"ff9a8a",.5)
+
+func fence(a,b,h=1.5,s="c9c3d6"):
+	# 담장. 경사를 따라 비스듬해도 된다.
 	var d=(b-a)
 	d.y=0
 	var o=d.normalized().cross(Vector3.UP)
 	var up=Vector3.UP*h
 	var dn=Vector3.DOWN*.8
 	var v=func(q,r,y): return q+o*r+y
-	k.hexa([v.call(a,.22,dn),v.call(b,.22,dn),v.call(b,-.22,dn),v.call(a,-.22,dn),v.call(a,.18,up),v.call(b,.18,up),v.call(b,-.18,up),v.call(a,-.18,up)],s,3)
-	var t=up+Vector3(0,.34,0)
-	k.hexa([v.call(a,.42,up),v.call(b,.42,up),v.call(b,-.42,up),v.call(a,-.42,up),v.call(a,.07,t),v.call(b,.07,t),v.call(b,-.07,t),v.call(a,-.07,t)],tile,1)
+	k.hexa([v.call(a,.14,dn),v.call(b,.14,dn),v.call(b,-.14,dn),v.call(a,-.14,dn),v.call(a,.14,up),v.call(b,.14,up),v.call(b,-.14,up),v.call(a,-.14,up)],s,2 if s==BRICK else 12)
+	var t=up+Vector3(0,.12,0)
+	k.hexa([v.call(a,.22,up),v.call(b,.22,up),v.call(b,-.22,up),v.call(a,-.22,up),v.call(a,.22,t),v.call(b,.22,t),v.call(b,-.22,t),v.call(a,-.22,t)],"efe9f2",0)
 	rail([a+t,b+t],"담장")
 
 # 둥근 비탈. a에서 b로 갈 때 오른쪽을 본다.
-func bank(a,b,r=2.6,s="c9b79d",kind=12):
+func bank(a,b,r=2.6,s="a7a4c4",kind=12):
 	var d=(b-a).normalized()
 	var f=d.cross(Vector3.UP).normalized()
 	var l=a.distance_to(b)
@@ -149,9 +197,7 @@ func bank(a,b,r=2.6,s="c9b79d",kind=12):
 		return a.lerp(b,u)+f*(r-r*sin(t))+Vector3.UP*(r-r*cos(t)),maxi(1,int(l/4.)),9,s,kind,func(u,w): return Vector2(u*l,w*r*1.57))
 	k.done()
 	var top=Vector3.UP*(r+.04)+f*.02
-	k.hard=false
-	k.tube(a+top,b+top,.09,.09,"8a6f6a",0,6)
-	k.hard=true
+	soft(func(): k.tube(a+top,b+top,.09,.09,"ff5fa8",9,6))
 	rail([a+top+Vector3(0,.08,0),b+top+Vector3(0,.08,0)],"턱")
 
 func stairs(x0,x1,a,b):
@@ -163,161 +209,146 @@ func stairs(x0,x1,a,b):
 		var z1=lerpf(a.x,b.x,float(i+1)/n)
 		var y=lerpf(a.y,b.y,float(i+1)/n)
 		k.ink=.6
-		k.box(Vector3((x0+x1)*.5,minf(a.y,b.y)-1.,(z0+z1)*.5),Vector3(x1-x0,y-minf(a.y,b.y)+1.,absf(z1-z0)),"d2c2a8" if i%2 else "c5b398",0)
+		k.box(Vector3((x0+x1)*.5,minf(a.y,b.y)-1.,(z0+z1)*.5),Vector3(x1-x0,y-minf(a.y,b.y)+1.,absf(z1-z0)),["ff8fa8","ffd27a","8fe0b8","8fc8f8","c8a8f8"][i%5] if x1-x0>5. else ("c8c2d6" if i%2 else "b4aec6"),0)
 	k.ink=1.
 	k.hard=true
 	var p=[Vector3(x0,a.y+.08,a.x),Vector3(x1,a.y+.08,a.x),Vector3(x1,b.y+.08,b.x),Vector3(x0,b.y+.08,b.x)]
-	k.solid.append_array([p[0],p[2],p[1],p[0],p[3],p[2]])
+	if b.x>a.x: p=[p[1],p[0],p[3],p[2]]
+	k.solid.append_array([k.at*p[0],k.at*p[2],k.at*p[1],k.at*p[0],k.at*p[3],k.at*p[2]])
 
-func handrail(pts,h=.95):
+func handrail(pts,h=.95,s="ffd23f"):
 	k.hard=false
 	var top=pts.map(func(q): return q+Vector3(0,h,0))
 	for i in pts.size()-1:
-		k.tube(top[i],top[i+1],.055,.055,"c8503f",0,6)
+		k.tube(top[i],top[i+1],.055,.055,s,0,6)
 		var m=maxi(1,int(pts[i].distance_to(pts[i+1])/2.6))
 		for j in m+1:
 			var q=pts[i].lerp(pts[i+1],float(j)/m)
-			k.tube(q-Vector3(0,.3,0),q+Vector3(0,h,0),.045,.045,"8d4538",0,5,false)
+			k.tube(q-Vector3(0,.3,0),q+Vector3(0,h,0),.045,.045,"8a86a0",0,5,false)
 	k.hard=true
 	rail(top.map(func(q): return q+Vector3(0,.07,0)))
 
-func say(text,pos,size,face,ink_="2b1b2c",rot=0.,bg=null):
-	var l=Label3D.new()
-	l.text=text
-	l.font=load("res://fonts/BlackHanSans.ttf")
-	l.font_size=96
-	l.pixel_size=size/96.
-	l.modulate=Color(face)
-	l.outline_modulate=Color(ink_)
-	l.outline_size=18
-	l.position=k.at*pos
-	l.basis=k.at.basis*Basis(Vector3.UP,rot)
-	l.double_sided=false
-	l.shaded=false
-	add_child(l)
-
-# 네모난 옛 상가. 앞은 +z.
-func shop(xf,w,d,h,s,kind,name_,sign_="c8433a",awn="e8b04a",face="fff3d6"):
-	var keep=k.at
-	k.at=keep*xf
-	k.box(Vector3.ZERO,Vector3(w,h,d),s,kind,["8f8794",12])
-	k.box(Vector3(0,h,d*.5-.15),Vector3(w,.45,.3),"d9c9ae",0)
-	k.box(Vector3(0,h,-d*.5+.15),Vector3(w,.45,.3),"d9c9ae",0)
-	rail([Vector3(-w*.5,h+.48,d*.5-.15),Vector3(w*.5,h+.48,d*.5-.15)],"옥상 난간")
+func tree(o,h=4.6,s="43b878",seed_=0):
 	k.hard=false
-	k.box(Vector3(0,.1,d*.5+.02),Vector3(w-1.,2.3,.12),"ffdf9a",7)
-	for i in 3: k.box(Vector3((i-1)*(w-1.)/2.98,.1,d*.5+.09),Vector3(.12,2.3,.08),"5a3a34",0)
-	var y=3.7
-	while y<h-1.2:
-		var m=int(w/2.4)
-		for i in m:
-			var on=(i*7+int(y*3.))%3!=0
-			k.box(Vector3(((i+.5)/m-.5)*w,y,d*.5+.02),Vector3(1.4,1.25,.12),"ffd98a" if on else "7f9bb0",7 if on else 0)
-			k.box(Vector3(((i+.5)/m-.5)*w,y-.14,d*.5+.1),Vector3(1.65,.14,.3),"d9c9ae",0)
-		y+=2.7
-	k.hard=true
-	k.hexa([Vector3(-w*.48,2.42,d*.5+1.3),Vector3(w*.48,2.42,d*.5+1.3),Vector3(w*.48,2.95,d*.5),Vector3(-w*.48,2.95,d*.5),Vector3(-w*.48,2.54,d*.5+1.3),Vector3(w*.48,2.54,d*.5+1.3),Vector3(w*.48,3.07,d*.5),Vector3(-w*.48,3.07,d*.5)],awn,5)
-	k.hard=false
-	k.box(Vector3(0,3.1,d*.5+.12),Vector3(w*.8,1.05,.22),sign_,0)
-	k.hard=true
-	say(name_,Vector3(0,3.62,d*.5+.26),.86,face)
-	k.at=keep
-
-func tree(o,h=4.6,s="d98a3a",seed_=0):
-	k.hard=false
-	k.tube(o,o+Vector3(.1,h*.6,0),.24,.15,"7a4a3a",5,7)
+	k.tube(o,o+Vector3(.1,h*.6,0),.22,.14,"7a5a5a",5,7)
 	for i in 5:
 		var a=TAU*i/5.+seed_
-		k.ball(o+Vector3(cos(a)*1.05,h*.72+sin(i*2.1)*.35,sin(a)*1.05),Vector3(1.15,.95,1.15),s,8,8,6,.1,i+seed_)
-	k.ball(o+Vector3(0,h*.98,0),Vector3(1.25,1.05,1.25),Color(s).lightened(.12),8,8,6,.1,seed_)
+		k.ball(o+Vector3(cos(a)*1.,h*.72+sin(i*2.1)*.35,sin(a)*1.),Vector3(1.15,.95,1.15),s,8,8,6,.1,i+seed_)
+	k.ball(o+Vector3(0,h*.98,0),Vector3(1.25,1.05,1.25),Color(s).lightened(.14),8,8,6,.1,seed_)
 	k.hard=true
 
 func pole(o,h=7.4):
 	k.hard=false
-	k.tube(o,o+Vector3(0,h,0),.15,.11,"8d8378",12,7)
-	k.box(o+Vector3(0,h-.7,0),Vector3(1.9,.14,.14),"6b5148",5)
-	k.tube(o+Vector3(.3,h-2.3,0),o+Vector3(.3,h-1.4,0),.26,.26,"7d8890",0,8)
+	k.tube(o,o+Vector3(0,h,0),.15,.11,"a8a4b8",12,7)
+	k.box(o+Vector3(0,h-.7,0),Vector3(1.9,.14,.14),"6a6480",5)
+	k.tube(o+Vector3(.3,h-2.3,0),o+Vector3(.3,h-1.4,0),.26,.26,"8f9ab8",0,8)
+	k.box(o+Vector3(0,.8,0),Vector3(.34,.9,.34),"ffd23f",0)
 	k.hard=true
 
-func wire(a,b,sag=.8):
+func street(o,face=0.,s="ffe2a0"):
+	# 가로등
+	k.hard=false
+	var d=Basis(Vector3.UP,face)*Vector3(0,0,1)
+	k.tube(o,o+Vector3(0,5.4,0),.09,.06,"5a5672",0,6)
+	k.tube(o+Vector3(0,5.35,0),o+Vector3(0,5.7,0)+d*1.5,.05,.05,"5a5672",0,5,false)
+	k.box(o+Vector3(0,5.6,0)+d*1.6,Vector3(.5,.14,.5),"5a5672",0)
+	k.box(o+Vector3(0,5.52,0)+d*1.6,Vector3(.4,.09,.4),s,9)
+	k.hard=true
+	lamp(o+d*1.9+Vector3(0,.03,0),3.4,s,.6)
+
+func wire(a,b,sag=.8,bulbs=false):
 	var keep=k
 	k=thin
 	k.hard=false
-	for off in [-.8,0.,.8]:
+	for off in [0.] if bulbs else [-.8,0.,.8]:
 		var side=(b-a).normalized().cross(Vector3.UP)*off
 		var pts=[]
 		for i in 9:
 			var t=i/8.
 			pts.append(a.lerp(b,t)+side-Vector3(0,sin(t*PI)*sag,0))
 		k.ink=0.
-		for i in 8: k.tube(pts[i],pts[i+1],.035,.035,"2a2030",0,3,false)
+		for i in 8:
+			k.tube(pts[i],pts[i+1],.03,.03,"1a1630",0,3,false)
+			if bulbs:
+				for j in 2:
+					var q=pts[i].lerp(pts[i+1],j*.5+.25)
+					k.ball(q-Vector3(0,.13,0),.1,["ffe07a","ff8ab8","7ff4ff","b8ff8a"][(i*2+j)%4],9,6,4)
 		k.ink=1.
 		if off==0.: rail(pts,"전깃줄")
 	k.hard=true
 	k=keep
 
-func lanterns(a,b,n=5):
-	k.hard=false
-	var last=a
-	for i in range(1,n+2):
-		var t=float(i)/(n+1)
-		var q=a.lerp(b,t)-Vector3(0,sin(t*PI)*.7,0)
-		k.ink=0.
-		k.tube(last,q,.02,.02,"3a2a30",0,3,false)
-		k.ink=.7
-		last=q
-		if i<=n:
-			k.tube(q+Vector3(0,-.42,0),q+Vector3(0,-.12,0),.2,.17,"f0604a",9,8)
-			k.tube(q+Vector3(0,-.7,0),q+Vector3(0,-.42,0),.15,.2,"5f8fe0",9,8)
-	k.ink=1.
-	k.hard=true
-
-func jangseung(o,face,v=17.,s="b06a3e"):
-	k.hard=false
+func vent(o,v=17.,face=0.):
+	# 환풍구: 밟으면 바람이 띄워 준다.
 	var keep=k.at
-	k.at=keep*Transform3D(Basis(Vector3.UP,face),o)
-	var b=Vector3(0,0,-1.3)
-	k.tube(b,b+Vector3(0,2.9,0),.36,.42,s,5,9)
-	k.tube(b+Vector3(0,2.85,0),b+Vector3(0,3.05,0),.62,.62,"3a2c38",0,10)
-	k.tube(b+Vector3(0,3.05,0),b+Vector3(0,3.6,0),.34,.3,"3a2c38",0,8)
-	for x in [-.17,.17]:
-		k.ball(b+Vector3(x,2.35,.36),.15,"fffbe8",0,8,6)
-		k.ball(b+Vector3(x*.9,2.35,.49),.065,"2b1b2c",0,6,4)
-		k.box(b+Vector3(x,2.52,.4),Vector3(.3,.08,.12),"3a2c38",0)
-	k.ball(b+Vector3(0,2.08,.46),Vector3(.13,.17,.14),"c98050",0,7,5)
-	k.box(b+Vector3(0,1.62,.34),Vector3(.5,.24,.16),"8a2f2c",0)
-	for i in 4: k.box(b+Vector3((i-1.5)*.115,1.72,.4),Vector3(.09,.12,.12),"fffbe8",0)
-	k.ink=.8
-	k.tube(Vector3(0,.0,0),Vector3(0,.06,0),1.15,1.1,"6fe6ff",9,18)
-	k.tube(Vector3(0,.05,0),Vector3(0,.1,0),.7,.66,"ffffff",9,14)
-	k.ink=1.
+	k.at=keep*turn(face,o)
+	soft(func():
+		k.box(q3(0,0,0),q3(2.9,.1,2.9),"5a5672",0)
+		k.ink=.6
+		for i in 6: k.box(q3(-1.05+i*.42,.08,0),q3(.12,.06,2.4),"2a2540",0)
+		for i in 3:
+			var z=.75-i*.75
+			for s in [-1,1]: k.hexa([q3(-.62*(s+1)*.5,.13,z+.16),q3(.62*(1-s)*.5,.13,z+.16),q3(.62*(1-s)*.5,.13,z-.1),q3(-.62*(s+1)*.5,.13,z-.1),q3(-.62 if s>0 else 0.,.17,z+(.3 if s>0 else 0.)),q3(0. if s>0 else .62,.17,z+(0. if s>0 else .3)),q3(0. if s>0 else .62,.17,z+(-.26 if s>0 else .06)),q3(-.62 if s>0 else 0.,.17,z+(.06 if s>0 else -.26))],NEON,9)
+		k.ink=1.
+		k.box(q3(0,0,-1.75),q3(1.5,1.7,.24),"3a3650",0)
+		k.box(q3(0,.35,-1.6),q3(.36,1.,.06),"ffe14a",9))
+	lamp(q3(0,.2,0),2.6,NEON,.8)
 	pads.append([k.at*Vector3.ZERO,v])
 	k.at=keep
-	k.hard=true
 
-func light_road(pts,name_="달빛길"):
-	# 매끈한 곡선 빛줄기. 하늘을 가로지르는 길.
+func light_road(pts):
+	# 하늘을 가로지르는 네온 지하철 노선. 역마다 동그라미가 있다.
 	var out=[]
 	for i in pts.size()-1:
 		for j in 8: out.append(pts[i].cubic_interpolate(pts[i+1],pts[maxi(i-1,0)],pts[mini(i+2,pts.size()-1)],j/8.))
 	out.append(pts[-1])
 	k.hard=false
 	k.ink=0.
-	for i in out.size()-1: k.tube(out[i],out[i+1],.085,.085,"9ff2ff" if i%4<3 else "ffffff",9,5,false)
+	for i in out.size()-1: k.tube(out[i],out[i+1],.11,.11,"3dffa0",9,5,false)
+	for i in range(1,pts.size()-1,2):
+		var a=out[i*8]
+		var d=(out[i*8+1]-a).normalized()
+		var x=d.cross(Vector3.UP).normalized()
+		for j in 16:
+			var t0=TAU*j/16.
+			var t1=TAU*(j+1)/16.
+			var y=x.cross(d)
+			k.tube(a+(x*cos(t0)+y*sin(t0))*1.7+Vector3.UP*.8,a+(x*cos(t1)+y*sin(t1))*1.7+Vector3.UP*.8,.09,.09,"ffffff" if j%4 else "ff5fa8",9,4,false)
 	k.ink=1.
 	k.hard=true
-	rail(out,name_)
+	rail(out,"네온 노선")
 	return out
 
-func island(o,r,s):
+func car(xf,s,kind=0):
+	var keep=k.at
+	k.at=keep*xf
+	var l=4.2 if kind==0 else 4.8
+	k.hexa([q3(-.95,.32,l*.5),q3(.95,.32,l*.5),q3(.95,.32,-l*.5),q3(-.95,.32,-l*.5),q3(-.92,.88,l*.48),q3(.92,.88,l*.48),q3(.92,1.02,-l*.48),q3(-.92,1.02,-l*.48)],s,0)
+	if kind==0: k.hexa([q3(-.86,.9,1.15),q3(.86,.9,1.15),q3(.86,1.,-1.75),q3(-.86,1.,-1.75),q3(-.72,1.5,.45),q3(.72,1.5,.45),q3(.72,1.52,-1.25),q3(-.72,1.52,-1.25)],s,0)
+	else: k.box(q3(0,.95,-.2),q3(1.82,.95,4.1),s,0)
 	k.hard=false
-	k.ball(o-Vector3(0,r*.62,0),Vector3(r,r*.8,r),"8f7a70",3,9,6,.12,r)
+	for x in [-1,1]:
+		k.box(q3(x*.8 if kind==0 else x*.9,1.06 if kind==0 else 1.2,-.35),q3(.06 if kind else .1,.36 if kind==0 else .48,1.7),"2a2f52",0)
+		for z in [-l*.31,l*.31]:
+			k.tube(q3(x*.93-.1,.36,z),q3(x*.93+.1,.36,z),.36,.36,"26203a",0,12)
+			k.tube(q3(x*1.02-.02,.36,z),q3(x*1.02+.03,.36,z),.17,.17,"c8c8d8",0,8)
+		k.box(q3(x*.66,.6,l*.5-.02),q3(.36,.2,.06),"fff6d0",9)
+		k.box(q3(x*.7,.68,-l*.5+.0),q3(.32,.16,.06),"ff4a5a",9)
+	k.box(q3(0,1.02,1.02 if kind==0 else 1.88),q3(1.4,.4,.08),"2a2f52",0)
 	k.hard=true
-	k.tube(o-Vector3(0,.5,0),o,r*.94,r,"8fae5a",8,12)
-	hanok(Transform3D(Basis(Vector3.UP,s),o),r*.95,r*.6,2.1,1.9,GIWA2)
+	for x in [-.7,.7]: rail([q3(x,1.55 if kind==0 else 1.93,.4),q3(x,1.55 if kind==0 else 1.93,-1.2)],"차 지붕")
+	k.at=keep
 
-func q3(x,y,z): return Vector3(x,y,z)
-func turn(a,o): return Transform3D(Basis(Vector3.UP,a),o)
+func island(o,r,s,name_):
+	# 하늘에 뜬 동네 조각
+	k.hard=false
+	k.ball(o-Vector3(0,r*.55,0),Vector3(r,r*.62,r),"6a6480",3,9,6,.14,r)
+	k.ink=0.
+	k.tube(o-Vector3(0,.95,0),o-Vector3(0,.75,0),r*1.03,r*1.03,"ff5fa8",9,16)
+	k.ink=1.
+	k.hard=true
+	k.tube(o-Vector3(0,.6,0),o,r,r,"b9b2c6",13,16)
+	shop(turn(s,o),r*.95,r*.62,1,PEACH,16,[name_],[],int(r))
 
 func _init():
 	add_child(body)
@@ -328,10 +359,13 @@ func _init():
 	east_side()
 	upper()
 	sky_road()
+	far()
 	var m=thin.node()
 	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
-	far()
+	add_child(pools())
+	train=make_train()
+	add_child(train)
 
 func ground(x0,x1,z0,z1,y,s,kind):
 	k.ink=0.
@@ -339,145 +373,226 @@ func ground(x0,x1,z0,z1,y,s,kind):
 	k.quad(q3(x0,y,z1),q3(x1,y,z1),q3(x1,y,z0),q3(x0,y,z0),k.c(s,kind))
 	k.ink=1.
 
+func kicker(x,z,a,h=1.35,l=3.8,s="ff8a4a"):
+	k.at=turn(a,q3(x,0,z))
+	k.hexa([q3(-1.6,-.2,l*.5),q3(1.6,-.2,l*.5),q3(1.6,-.2,-l*.5),q3(-1.6,-.2,-l*.5),q3(-1.6,.02,l*.5),q3(1.6,.02,l*.5),q3(1.6,h,-l*.5),q3(-1.6,h,-l*.5)],s,5)
+	soft(func():
+		# 화살표 세 개
+		var co=k.c("fff6d0",9)
+		var at_=func(x,u): return q3(x,.02+(h-.02)*u+.03,l*(.5-u))
+		for i in 3:
+			var u=.2+i*.24
+			for q in [[at_.call(-.7,u),at_.call(0.,u+.13),at_.call(0.,u+.24),at_.call(-.7,u+.11)],[at_.call(0.,u+.13),at_.call(.7,u),at_.call(.7,u+.11),at_.call(0.,u+.24)]]:
+				k.tri(q[0],q[1],q[2],co)
+				k.tri(q[0],q[2],q[3],co))
+	k.at=Transform3D.IDENTITY
+
 func plaza():
 	start()
-	ground(-46,46,10,44.6,0,"9c93a3",4)
-	ground(-46,46,53.4,70,0,"c3b09a",12)
-	# 차선과 광장 무늬
+	ground(-46,46,10,44.6,0,ROAD,4)
+	ground(-46,46,53.4,70,0,WALK,13)
+	ground(-46,-26,10,44.6,.03,WALK,13)
+	ground(26,46,10,44.6,.03,WALK,13)
 	k.hard=false
-	for i in 7: ground(-.14,.14,12+i*4.6,14.6+i*4.6,.02,"f3e6c8",0)
-	for i in 9: ground(-20+i*1.5,-19.2+i*1.5,38,43,.02,"f3e6c8",0)
-	for r in [[5.2,"d9604a"],[3.6,"f3e6c8"],[2.2,"4a78b8"]]:
-		k.ink=0.
-		k.tube(q3(16,.005,26),q3(16,.02+.004*(6.-r[0]),26),r[0],r[0],r[1],0,24)
-		k.ink=1.
+	for i in 7: ground(-.12,.12,12.4+i*4.6,15+i*4.6,.02,"ffe07a",0)
+	for x in [-5.2,5.2]: ground(x-.08,x+.08,10,44,.02,"f4f0fa",0)
+	for i in 10: ground(-4.8+i*1.,-4.2+i*1.,37.4,41.4,.022,"f4f0fa",0)
+	for i in 6: ground(-22,-18,13+i*1.1,13.6+i*1.1,.02,"f4f0fa",0)
+	# 광장 바닥 번개 무늬
+	k.ink=0.
+	k.tube(q3(16,.005,25),q3(16,.02,25),6.2,6.2,"ff5fa8",0,30)
+	k.tube(q3(16,.005,25),q3(16,.03,25),5.7,5.7,"3a3270",0,30)
+	k.begin()
+	var bolt=[Vector2(-.6,-4.6),Vector2(2.6,-4.6),Vector2(.9,-.9),Vector2(3.,-.9),Vector2(-1.8,4.8),Vector2(-.4,.7),Vector2(-2.7,.7)]
+	for t in Geometry2D.triangulate_polygon(PackedVector2Array(bolt)): pass
+	var tr=Geometry2D.triangulate_polygon(PackedVector2Array(bolt))
+	for i in range(0,tr.size(),3):
+		var v=[]
+		for j in 3: v.append(q3(16+bolt[tr[i+j]].x,.045,25+bolt[tr[i+j]].y))
+		if (v[1]-v[0]).cross(v[2]-v[0]).y<0: v=[v[0],v[2],v[1]]
+		k.tri(v[0],v[1],v[2],k.c("ffe14a",0))
+	k.ink=1.
 	k.hard=true
-	# 마른 개울: 커다란 반원 길
+	# 개울 자리의 커다란 반원 스케이트장
 	var r=2.8
+	var a=PI*.44
 	k.begin()
 	k.grid(func(u,w):
 		var x=lerpf(-46,46,u)
-		var a=PI*.44
-		var y=0.
-		var z=0.
 		if w<.36:
 			var t=(1.-w/.36)*a
-			z=53.4-(r*sin(a)-r*sin(t))
-			y=-r*cos(t)
-		elif w>.64:
+			return q3(x,-r*cos(t),53.4-(r*sin(a)-r*sin(t)))
+		if w>.64:
 			var t=((w-.64)/.36)*a
-			z=44.6+(r*sin(a)-r*sin(t))
-			y=-r*cos(t)
-		else:
-			z=lerpf(53.4-r*sin(a),44.6+r*sin(a),(w-.36)/.28)
-			y=-r
-		return q3(x,y+r*cos(a)*(0. if w>0. and w<1. else 1.)*0.,z),23,22,"cdbba0",12,func(u,w): return Vector2(u*92,w*11))
+			return q3(x,-r*cos(t),44.6+(r*sin(a)-r*sin(t)))
+		return q3(x,-r,lerpf(53.4-r*sin(a),44.6+r*sin(a),(w-.36)/.28)),23,22,"9fa8d8",12,func(u,w): return Vector2(u*92,w*11))
 	k.done()
 	k.hard=false
-	ground(-46,46,48.4,49.6,-2.78,"7fc4d8",9)
+	for x in [-30,-10,10,30]:
+		ground(x-6,x+6,48.7,49.3,-2.78,["ff5fa8","7ff4ff","ffe14a","b08aff"][int((x+30)/20)],9)
+		lamp(q3(x,-2.74,49),4.2,["ff5fa8","7ff4ff","ffe14a","b08aff"][int((x+30)/20)],.5)
 	k.hard=true
 	for z in [44.6,53.4]:
-		for s in [[-46,-4],[4,46]]: rail([q3(s[0],.06-r*cos(PI*.44)*0.,z),q3(s[1],.06,z)],"개울 턱")
-	k.box(q3(0,-3,70.6),Vector3(94,8.4,1.),"b98d74",2)
-	rail([q3(-46,5.45,70.6),q3(46,5.45,70.6)],"담장")
-	# 다리
-	k.hexa([q3(-4,-.35,53.8),q3(4,-.35,53.8),q3(4,-.35,44.2),q3(-4,-.35,44.2),q3(-4,.03,53.8),q3(4,.03,53.8),q3(4,.03,44.2),q3(-4,.03,44.2)],"a5694a",5)
-	for x in [-3.9,3.9]: handrail([q3(x,0,54),q3(x,0,44)],.8)
-	# 양 끝 둥근 비탈과 담
+		for s in [[-46,-4],[4,46]]: rail([q3(s[0],.06,z),q3(s[1],.06,z)],"스케이트장 턱")
+	k.hexa([q3(-4,-.35,53.8),q3(4,-.35,53.8),q3(4,-.35,44.2),q3(-4,-.35,44.2),q3(-4,.03,53.8),q3(4,.03,53.8),q3(4,.03,44.2),q3(-4,.03,44.2)],"8a86b0",12)
+	for x in [-3.9,3.9]: handrail([q3(x,0,54),q3(x,0,44)],.8,"7ff4ff")
 	bank(q3(-46,0,44.6),q3(-46,0,10),3.)
 	bank(q3(46,0,10),q3(46,0,44.6),3.)
-	k.box(q3(-46.5,-3,38),Vector3(1.,9.,64),"b98d74",2)
-	k.box(q3(46.5,-3,38),Vector3(1.,9.,64),"b98d74",2)
+	k.box(q3(-46.5,-3,38),Vector3(1.,9.,64),"8f8ab8",12)
+	k.box(q3(46.5,-3,38),Vector3(1.,9.,64),"8f8ab8",12)
+	k.box(q3(0,-3,70.6),Vector3(94,8.4,1.),"8f8ab8",12)
+	rail([q3(-46,5.45,70.6),q3(46,5.45,70.6)],"담장")
 	rail([q3(-46.5,6.05,70),q3(-46.5,6.05,6)],"담장")
 	rail([q3(46.5,6.05,70),q3(46.5,6.05,6)],"담장")
+	k.at=turn(PI*.5,q3(-45.98,3.9,27))
+	k.sign_("ad1",Vector3.ZERO,3.6,3.6,.0)
+	k.at=turn(-PI*.5,q3(45.98,3.9,30))
+	k.sign_("ad2",Vector3.ZERO,3.6,3.6,.0)
+	k.at=Transform3D.IDENTITY
 	finish()
 	start()
-	# 개울 남쪽 상가
-	shop(turn(PI,q3(-34,0,65)),13,8,7.2,"c98d6f",2,"기와슈퍼","3f7f6a","e8b04a")
-	shop(turn(PI,q3(-19,0,65.5)),11,8,9.8,"d8c4a0",0,"달빛문방구","4a5fa8","d9604a")
-	shop(turn(PI,q3(15,0,65.5)),12,8,8.4,"b9756a",2,"번개떡볶이","c8433a","f0d9a0")
-	shop(turn(PI,q3(31,0,65)),14,8,6.4,"cdb89a",0,"도사 만화방","7a4a8a","6fae9a")
-	hanok(turn(PI,q3(-3,0,66)),9,6,3.1,2.6,GIWA3)
-	# 나무 점프대, 평상, 긴 의자
-	for a in [[-9,33,0.],[8,16,PI],[28,34,PI*.5],[-30,18,-PI*.5]]:
-		k.at=turn(a[2],q3(a[0],0,a[1]))
-		k.hexa([q3(-1.5,-.2,1.9),q3(1.5,-.2,1.9),q3(1.5,-.2,-1.7),q3(-1.5,-.2,-1.7),q3(-1.5,.02,1.9),q3(1.5,.02,1.9),q3(1.5,1.25,-1.7),q3(-1.5,1.25,-1.7)],"c98a55",5)
-		k.at=Transform3D.IDENTITY
-	for a in [[-24,28],[33,20]]:
-		k.box(q3(a[0],.42,a[1]),Vector3(4.6,.16,2.4),"b87a4a",5)
-		k.hard=false
-		for x in [-2,2]:
-			for z in [-1,1]: k.box(q3(a[0]+x,0,a[1]+z),Vector3(.18,.42,.18),"7a4a34",0)
-		k.hard=true
-		for z in [-1.2,1.2]: rail([q3(a[0]-2.3,.6,a[1]+z),q3(a[0]+2.3,.6,a[1]+z)],"평상")
-	for a in [[-14,22,0.],[9.5,29,PI*.5],[24,41,0.]]:
-		k.at=turn(a[2],q3(a[0],0,a[1]))
-		k.box(q3(0,0,0),Vector3(5.4,.5,.7),"c9b79d",12)
-		for z in [-.34,.34]: rail([q3(-2.7,.54,z),q3(2.7,.54,z)],"긴 의자")
-		k.at=Transform3D.IDENTITY
-	handrail([q3(6,0,38),q3(18,0,38)],.6)
-	handrail([q3(-40,0,34),q3(-30,0,40)],.6)
-	jangseung(q3(-38,0,15),PI*.75,16.5)
-	jangseung(q3(20,0,14.5),0.,17.5,"a85a48")
-	# 파란 트럭
-	k.at=turn(.5,q3(-7,0,16))
-	k.box(q3(0,.55,.6),Vector3(2.1,.25,3.6),"5f86b8",0)
-	k.box(q3(0,.5,-1.9),Vector3(2.1,1.7,1.4),"6f9ad0",0)
-	k.hard=false
-	k.box(q3(0,1.35,-2.62),Vector3(1.8,.7,.1),"cfe6ee",0)
-	for x in [-1,1]:
-		k.box(q3(x*1.02,.8,.6),Vector3(.08,.4,3.6),"4d74a4",0)
-		for z in [-1.8,1.5]: k.tube(q3(x*1.1-.13,.42,z),q3(x*1.1+.13,.42,z),.42,.42,"3a3038",0,12)
-	k.hard=true
-	k.hexa([q3(-.8,-.1,5.),q3(.8,-.1,5.),q3(.8,.5,2.4),q3(-.8,.5,2.4),q3(-.8,.03,5.),q3(.8,.03,5.),q3(.8,.82,2.4),q3(-.8,.82,2.4)],"c98a55",5)
-	k.at=Transform3D.IDENTITY
-	for a in [[-41,41,1],[38,40,2],[41,14,3],[-42,57,4],[42,57,5],[5.6,57,6]]: tree(q3(a[0],0,a[1]),4.8+a[2]%3*.5,["d9803a","e8b43c","c8553a"][a[2]%3],a[2])
+	# 남쪽 상가 거리
+	shop(turn(PI,q3(-37,0,65)),9,8,3,BRICK,23,["chick","pc","sing"],["t_pc"],1,"ffd23f")
+	shop(turn(PI,q3(-26.5,0,65.4)),9.5,8,2,LEMON,16,["toy","ping"],[],2,"3f7fe8")
+	conv(turn(PI,q3(-14.5,0,65)))
+	shop(turn(PI,q3(-3.4,0,65.6)),8.6,8,4,"b0a8ec",16,["game","beer","kwon"],["t_game"],3,"8affb0")
+	shop(turn(PI,q3(7.6,0,65.2)),9.6,8,2,PEACH,23,["tteok","hair"],["t_nail"],5,"ff5a3a")
+	shop(turn(PI,q3(18.8,0,65.6)),9.6,8,3,MINT,16,["mandu","land","book"],[],6,"ff8a4a")
+	shop(turn(PI,q3(29.6,0,65)),9,8,4,BRICK,23,["pork","nood","sing"],["t_sing","t_go"],7,"ff4a5a")
+	shop(turn(PI,q3(39.6,0,65.4)),8.6,8,2,SKY_,16,["wash","cat"],["t_cafe"],8,"8fd4f0")
 	finish()
-	for x in 7: wisps.append(q3(-30+x*4.,-1.9,49))
-	for x in 5: wisps.append(q3(7+x*2.6,1.7,38))
-	wisps.append(q3(-9,3.6,29))
-	wisps.append(q3(8,3.6,20))
+	start()
+	# 다리 위를 지나는 고가 전철
+	k.box(q3(0,7.2,49),q3(104,.5,5.4),"8f8ab8",12,["5a5672",12])
+	for z in [46.35,51.65]:
+		k.box(q3(0,7.7,z),q3(104,.75,.2),"c8c4e0",12)
+		rail([q3(-46,8.5,z),q3(46,8.5,z)],"고가 난간")
+	for x in [-34,-12,12,34]:
+		k.box(q3(x,-2.8,49),q3(1.5,10,1.8),"a29ec4",12)
+		k.box(q3(x,6.2,49),q3(2.,1.1,5.2),"a29ec4",12)
+	k.hard=false
+	for z in [48.2,49.8]: k.box(q3(0,7.72,z),q3(104,.12,.12),"c8c8d8",0)
+	k.sign_("station",q3(-20,8.9,51.9),6.4,1.6,.2)
+	k.at=turn(PI,q3(20,8.9,46.1))
+	k.sign_("station",Vector3.ZERO,6.4,1.6,.2)
+	k.at=Transform3D.IDENTITY
+	k.ink=0.
+	for z in [46.2,51.8]: k.box(q3(0,7.25,z),q3(104,.1,.06),"7ff4ff",9)
+	k.ink=1.
+	k.hard=true
+	# 육교
+	k.box(q3(0,4.9,14),q3(28,.4,3.2),"8a86b0",12,["b9b2c6",13])
+	for z in [12.45,15.55]: handrail([q3(-14,5.3,z),q3(14,5.3,z)],.9,"7ff4ff")
+	for s in [-1,1]:
+		stairs(s*14.-1.6,s*14.+1.6,Vector2(25.5,0),Vector2(15.6,5.3))
+		k.box(q3(s*14.,4.9,14.),q3(3.2,.4,3.2),"8a86b0",12,["b9b2c6",13])
+		for x in [-1.55,1.55]: handrail([q3(s*14.+x,0,25.5),q3(s*14.+x,5.3,15.6)],.9,"7ff4ff")
+		k.box(q3(s*9.4,0,14),q3(.7,4.9,.7),"a29ec4",12)
+	soft(func():
+		k.sign_("banner",q3(0,5.75,15.75),11.,1.15,.06)
+		k.at=turn(PI,q3(0,5.75,12.25))
+		k.sign_("banner",Vector3.ZERO,11.,1.15,.06)
+		k.at=Transform3D.IDENTITY)
+	kicker(-9,34,0.)
+	kicker(10,34.5,PI)
+	kicker(28,33,PI*.5)
+	kicker(-30,17,-PI*.5)
+	for q in [[-17,31,0.,5.4],[9.6,27.5,PI*.5,5.],[24,41,0.,5.4]]:
+		k.at=turn(q[2],q3(q[0],0,q[1]))
+		k.box(q3(0,0,0),Vector3(q[3],.5,.8),"c8c4e0",12)
+		soft(func(): k.box(q3(0,.4,0),Vector3(q[3]+.04,.1,.84),"ff5fa8",0))
+		for z in [-.38,.38]: rail([q3(-q[3]*.5,.54,z),q3(q[3]*.5,.54,z)],"긴 의자")
+		k.at=Transform3D.IDENTITY
+	handrail([q3(8,0,38),q3(20,0,38)],.6,"ff5fa8")
+	handrail([q3(-41,0,34),q3(-31,0,40)],.6,"ff5fa8")
+	vent(q3(-39,0,15.5),16.5)
+	vent(q3(21,0,17),17.5)
+	car(turn(PI,q3(7.4,0,20)),"ff6a7a")
+	car(turn(0.,q3(-7.4,0,31)),"5fb8f0")
+	car(turn(.1,q3(-7.4,0,40)),"ffd84a",1)
+	# 짐칸 비탈이 달린 트럭
+	k.at=turn(.35,q3(-9.5,0,19.5))
+	k.box(q3(0,.55,.6),Vector3(2.1,.25,3.6),"3fb0a0",0)
+	k.box(q3(0,.5,-1.9),Vector3(2.1,1.7,1.4),"4fc8b4",0)
+	k.hard=false
+	k.box(q3(0,1.35,-2.62),Vector3(1.8,.7,.1),"2a2f52",0)
+	for x in [-1,1]:
+		k.box(q3(x*1.02,.8,.6),Vector3(.08,.4,3.6),"3a9a8c",0)
+		for z in [-1.8,1.5]: k.tube(q3(x*1.1-.13,.42,z),q3(x*1.1+.13,.42,z),.42,.42,"26203a",0,12)
+	k.hard=true
+	k.hexa([q3(-.8,-.1,5.),q3(.8,-.1,5.),q3(.8,.5,2.4),q3(-.8,.5,2.4),q3(-.8,.03,5.),q3(.8,.03,5.),q3(.8,.82,2.4),q3(-.8,.82,2.4)],"ff8a4a",5)
+	k.at=Transform3D.IDENTITY
+	# 버스 정류장
+	k.at=turn(PI*.5,q3(-27.4,0,27))
+	k.box(q3(0,2.5,0),q3(5,.14,1.9),"3f7fe8",0)
+	soft(func():
+		for x in [-2.4,2.4]: k.box(q3(x,0,-.85),q3(.12,2.5,.12),"5a5672",0)
+		k.box(q3(0,.3,-.9),q3(4.7,2.1,.05),"8fc0e8",0)
+		k.box(q3(-.4,.42,-.5),q3(3.2,.1,.5),"ffb86a",5)
+		k.sign_("bus",q3(1.75,1.6,-.84),1.3,.8,.0)
+		k.box(q3(0,2.4,0),q3(3.4,.08,.3),"ffffff",9))
+	lamp(q3(0,.05,.3),2.8,"e8f4ff",.6)
+	k.at=Transform3D.IDENTITY
+	for q in [[-26.4,20,PI*.5],[-26.4,38,PI*.5],[26.4,24,-PI*.5],[26.4,40,-PI*.5],[-22,56,0.],[1,56,0.],[24,56,0.]]: street(q3(q[0],0,q[1]),q[2])
+	for q in [[-41,41,1],[-33,24,2],[37,14,3],[35,40,4],[-43,57,5],[43,57,6]]: tree(q3(q[0],0,q[1]),4.8+q[2]%3*.5,["43b878","ff9ac8","5fc86a"][q[2]%3],q[2])
+	soft(func():
+		k.at=turn(-.5,q3(24.8,0,13))
+		vend()
+		k.at=Transform3D.IDENTITY)
+	finish()
+	for x in 7: wisps.append(q3(-28+x*4.,-1.9,49))
+	for x in 5: wisps.append(q3(9+x*2.6,1.7,38))
+	for x in 4: wisps.append(q3(-6+x*4.,7.,12.45))
+	wisps.append(q3(-9,3.7,30))
+	wisps.append(q3(10,3.7,38.4))
+	# 사람들
+	walks+=[[q3(-34,0,56.6),q3(34,0,56.6),q3(34,0,58.4),q3(-34,0,58.4)],[q3(-30,0,58.8),q3(20,0,58.8),q3(20,0,55.4),q3(-30,0,55.4)],[q3(-28.6,0,20.5),q3(-28.9,0,43),q3(-30.3,0,43),q3(-30.3,0,20.5)],[q3(30.8,0,43),q3(30.8,0,12.6),q3(33,0,12.6),q3(33,0,43)]]
+	stands+=[[q3(-11.9,0,57.95),PI,"sit",1],[q3(-15.9,0,58.),0.,"sittalk",7],[q3(-27.95,0,27.5),0.,"sit",4],[q3(16,0,18.2),-PI*.5,"dance",3],[q3(13.4,0,17.4),PI*.5,"arms",5],[q3(18.6,0,17.2),PI*.5,"yes",8],[q3(-24.4,0,33),0.,"phone",2],[q3(5.6,0,57.9),-PI*.5,"talk",6],[q3(6.9,0,57.8),PI*.5,"idle",9]]
+	dens+=[q3(12,0,30),q3(-14,0,38),q3(20,0,42),q3(-20,0,20),q3(-10,0,56),q3(22,0,57)]
 
 func hill():
 	start()
-	# 언덕길
 	k.begin()
 	k.ink=0.
 	var top=func(u,w): return q3(lerpf(-5,5,u),climb(lerpf(10,-40,w)),lerpf(10,-40,w))
-	k.grid(top,2,30,"948b9e",4,func(u,w): return Vector2(u*10,w*52))
+	k.grid(top,2,30,ROAD,4,func(u,w): return Vector2(u*10,w*52))
 	k.hard=false
-	k.grid(func(u,w): return q3(lerpf(-.12,.12,u),climb(lerpf(9,-39,w))+.03,lerpf(9,-39,w)),1,30,"f0c04f",0)
-	for s in [-1,1]: k.grid(func(u,w): return q3(lerpf(s*4.4-.15,s*4.4+.15,u),climb(lerpf(10,-40,w))+.03,lerpf(10,-40,w)),1,30,"f3e6c8",0)
+	k.grid(func(u,w): return q3(lerpf(-4.1,4.1,u),climb(lerpf(4,-10,w))+.02,lerpf(4,-10,w)),2,10,"c8506a",4,func(u,w): return Vector2(u*8,w*15))
+	k.grid(func(u,w): return q3(lerpf(-.12,.12,u),climb(lerpf(9,-39,w))+.035,lerpf(9,-39,w)),1,30,"ffe07a",0)
+	for s in [-1,1]: k.grid(func(u,w): return q3(lerpf(s*4.4-.12,s*4.4+.12,u),climb(lerpf(10,-40,w))+.035,lerpf(10,-40,w)),1,30,"f4f0fa",0)
 	k.hard=true
 	k.ink=1.
 	for s in [-1,1]:
-		# 길 옆면
 		k.begin()
 		k.grid(func(u,w):
 			var z=lerpf(10,-40,u if s>0 else 1.-u)
 			return q3(s*5.,lerpf(-2.,climb(z),w),z),30,1,STONE,3,func(u,w): return Vector2(u*52,w*8))
 		k.done()
 	for i in 4:
-		var z=2.-i*11.
-		lanterns(q3(-6.6,climb(z)+5.2,z),q3(6.6,climb(z)+5.6,z),6)
-	# 언덕을 따라 선 전봇대
+		var z=1.-i*11.
+		wire(q3(-6.6,climb(z)+5.4,z),q3(6.6,climb(z)+5.8,z-2.),.9,true)
+	soft(func():
+		k.at=turn(0,q3(5.6,3.6,9.4))
+		k.tube(q3(0,-2.4,-.1),q3(0,.6,-.1),.06,.06,"8a86a0",0,5,false)
+		k.sign_("slow",q3(0,.4,0),2.,.9,.08)
+		k.at=Transform3D.IDENTITY)
 	var ps=[]
-	for z in [40,22,4,-14,-32,-52]:
-		var q=q3(-6.2 if z<11 else -5.2,(terrace(z) if z<11 else 0.),z)
+	for z in [42,27,4,-14,-32,-52]:
+		var q=q3(-6.2 if z<11 else -5.8,(terrace(z) if z<11 else 0.),z)
 		pole(q)
 		ps.append(q+Vector3(0,6.95,0))
 	for i in ps.size()-1: wire(ps[i],ps[i+1])
+	for z in [-3,-19,-35]: street(q3(5.5,terrace(z),z),-PI*.5)
 	finish()
 	for i in 6:
 		var z=5.-i*7.
 		wisps.append(q3(sin(i*1.3)*2.6,climb(z)+1.,z))
 	for i in 4: wisps.append(ps[1].lerp(ps[2],.2+i*.2)+Vector3(0,.7-sin((.2+i*.2)*PI)*.8,0))
-
-static func terrace(z): return 1.6 if z>-8 else (6. if z>-24 else (10.6 if z>-40 else 12.))
+	dens+=[q3(0,climb(-8)+.1,-8),q3(1,climb(-24)+.1,-24)]
 
 func plot(x0,x1):
 	for a in [[10,-8,1.6],[-8,-24,6.],[-24,-40,10.6]]:
-		k.box(q3((x0+x1)*.5,-2,(a[0]+a[1])*.5),Vector3(x1-x0,a[2]+2.,a[0]-a[1]),"b09a84",3,["d8c3a0",0])
+		k.box(q3((x0+x1)*.5,-2,(a[0]+a[1])*.5),Vector3(x1-x0,a[2]+2.,a[0]-a[1]),STONE,3,[WALK,13])
 
 func west_side():
 	start()
@@ -485,139 +600,213 @@ func west_side():
 	bank(q3(-46,1.6,-8),q3(-30,1.6,-8),2.6)
 	bank(q3(-24,0,10),q3(-8,0,10),1.6)
 	bank(q3(-22,6,-24),q3(-8,6,-24),2.6)
-	hanok(turn(0,q3(-14,1.6,-1)),11,6,3.,2.8)
-	hanok(turn(PI*.5,q3(-37,1.6,2)),9,5.5,2.9,2.5,GIWA3)
-	wall(q3(-28,1.6,9.6),q3(-46,1.6,9.6),1.3)
-	hanok(turn(PI*.5,q3(-13,6,-16)),10,6,3.1,2.8,GIWA2)
-	hanok(turn(0,q3(-34,6,-17)),13,6.5,3.2,3.,GIWA)
-	wall(q3(-24,6,-9),q3(-40,6,-9),1.2)
+	villa(turn(0,q3(-14,1.6,-1)),10.8,7,3,PEACH,16,1)
+	shop(turn(PI*.5,q3(-37.5,1.6,2.4)),9.4,6.5,2,LEMON,16,["ice","book"],["t_moon"],2,"52c8e8")
+	fence(q3(-28,1.6,9.6),q3(-46,1.6,9.6),1.2)
+	villa(turn(PI*.5,q3(-13,6,-16)),10.8,6.6,2,BRICK,23,3)
+	villa(turn(0,q3(-34,6,-17.5)),13.5,7,3,SKY_,16,4)
+	fence(q3(-24,6,-9),q3(-40,6,-9),1.1,BRICK)
 	finish()
 	start()
-	hanok(turn(0,q3(-15,10.6,-32)),12,6,3.,2.8,GIWA3)
-	hanok(turn(-PI*.5,q3(-36,10.6,-32)),10,6,3.,2.7)
-	wall(q3(-5.4,1.6,1.),q3(-5.4,1.6,-7.6),1.3)
-	wall(q3(-5.6,10.6,-24.6),q3(-5.6,10.6,-39.6),1.4)
-	wall(q3(-24,10.6,-25),q3(-46,10.6,-25),1.2)
-	# 장독대
-	k.box(q3(-25,1.6,2),Vector3(5,.4,4),STONE,3)
-	for i in 9:
-		var q=q3(-26.6+i%3*1.6,2.,.8+int(i/3)*1.3)
-		var s=.42+.1*(i*5%3)
-		k.hard=false
-		k.ball(q+Vector3(0,s*1.1,0),Vector3(s,s*1.15,s),"7d4a34",0,10,7)
-		k.tube(q+Vector3(0,s*2.05,0),q+Vector3(0,s*2.25,0),s*.72,s*.5,"5f3628",0,10)
-		k.hard=true
-	jangseung(q3(-26,6,-19),PI*.5,16.,"9a6a3e")
-	tree(q3(-24,1.6,-5),5.2,"e8b43c",2)
-	tree(q3(-22.5,6,-13),5.,"d9803a",4)
-	tree(q3(-25,10.6,-36),5.4,"c8553a",7)
-	tree(q3(-43,6,-12),5.,"8fae5a",1)
+	villa(turn(0,q3(-15,10.6,-32.5)),13.5,7,2,LILAC,16,6)
+	villa(turn(-PI*.5,q3(-37,10.6,-32)),10.8,7,3,CREAM,23,7)
+	fence(q3(-5.4,1.6,1.),q3(-5.4,1.6,-7.6),1.2)
+	fence(q3(-5.6,10.6,-24.6),q3(-5.6,10.6,-39.6),1.3,BRICK)
+	fence(q3(-24,10.6,-25),q3(-46,10.6,-25),1.1)
+	# 작은 놀이터: 미끄럼틀과 그네
+	soft(func():
+		for z in [-.6,.6]: k.tube(q3(-25,1.6,2+z),q3(-25,3.4,2+z),.06,.06,"ff5f6a",0,6)
+		k.box(q3(-25,3.,2),q3(1.3,.12,1.3),"ffd23f",0)
+		for x in [-1.5,1.5]: k.tube(q3(-24+x,1.6,6),q3(-24+x,4.,6),.07,.07,"5fb8f0",0,6)
+		k.tube(q3(-25.5,4.,6),q3(-22.5,4.,6),.07,.07,"5fb8f0",0,6)
+		for x in [-.6,.6]:
+			for d in [-.2,.2]: k.tube(q3(-24+x+d,2.1,6),q3(-24+x+d,4.,6),.015,.015,"5a5672",0,3,false)
+			k.box(q3(-24+x,2.05,6),q3(.5,.06,.24),"ff8a4a",0))
+	k.hexa([q3(-24.4,2.95,2.5),q3(-24.4,2.95,1.5),q3(-21.4,1.62,1.5),q3(-21.4,1.62,2.5),q3(-24.4,3.1,2.5),q3(-24.4,3.1,1.5),q3(-21.4,1.72,1.5),q3(-21.4,1.72,2.5)] if false else [q3(-24.4,2.9,2.5),q3(-21.4,1.55,2.5),q3(-21.4,1.55,1.5),q3(-24.4,2.9,1.5),q3(-24.4,3.1,2.5),q3(-21.4,1.7,2.5),q3(-21.4,1.7,1.5),q3(-24.4,3.1,1.5)],"8affb0",0)
+	vent(q3(-25,6,-20.5),16.,PI)
+	car(turn(PI*.5,q3(-28,1.6,-4)),"f4f4fa")
+	car(turn(0,q3(-23,10.6,-37)),"b08aff",1)
+	for q in [[-20.6,1.6,7,0.],[-24.5,6,-11,0.],[-27,10.6,-28,0.]]: street(q3(q[0],q[1],q[2]),q[3])
+	tree(q3(-29,1.6,5),5.,"ff9ac8",2)
+	tree(q3(-22.5,6,-13),4.8,"43b878",4)
+	tree(q3(-26,10.6,-36),5.2,"5fc86a",7)
 	finish()
-	for i in 5: wisps.append(q3(-18.4+i*2.2,8.7+absf(i-2)*.12,-1))
-	for i in 4: wisps.append(q3(-39.5+i*3.6,13.6,-17))
+	for i in 5: wisps.append(q3(-18.4+i*2.2,11.2,-1))
+	for i in 4: wisps.append(q3(-39.5+i*3.6,15.6,-17.5))
+	stands+=[[q3(-23.4,1.6,5.3),PI*.5,"yes",10],[q3(-33.4,1.6,5.4),0.,"phone",3],[q3(-20.6,6,-10.5),-PI*.5,"talk",8],[q3(-21.4,6,-10.5),PI*.5,"idle",5]]
+	dens+=[q3(-22,1.6,-4),q3(-22,6,-21),q3(-26,10.6,-31)]
 
 func east_side():
 	start()
 	plot(5,34)
-	k.box(q3(43.7,-2,-15),Vector3(5.4,11.,50),"c98d6f",2,["8f8794",12])
+	k.box(q3(43.7,-2,-15),Vector3(5.4,11.,50),BRICK,23,["5a7fb0",20])
 	rail([q3(41.1,9.04,10),q3(41.1,9.04,-40)],"옥상 난간")
 	bank(q3(8,0,10),q3(17,0,10),1.6)
 	bank(q3(23.5,0,10),q3(33,0,10),1.6)
 	bank(q3(18,1.6,-8),q3(33,1.6,-8),2.6)
-	hanok(turn(0,q3(13.5,1.6,-2)),10,6,3.,2.7,GIWA2)
-	hanok(turn(-PI*.5,q3(27,1.6,2)),9,6,3.,2.6)
-	hanok(turn(-PI*.5,q3(12.5,6,-16)),11,6,3.1,2.8)
-	hanok(turn(PI,q3(26,6,-17)),10,6,3.,2.7,GIWA3)
-	wall(q3(5.4,6,-9),q3(5.4,6,-15),1.2)
+	villa(turn(0,q3(13.5,1.6,-2)),10.8,7,2,MINT,16,2)
+	shop(turn(-PI*.5,q3(28,1.6,2)),9.4,6.6,3,"b0a8ec",16,["flower","land","hair"],["t_beer"],1,"b8ff8a")
+	villa(turn(-PI*.5,q3(12.5,6,-16)),10.8,7,3,LEMON,23,5)
+	villa(turn(PI,q3(27,6,-17.5)),10.8,7,2,PEACH,16,8)
+	fence(q3(5.4,6,-9),q3(5.4,6,-15),1.1,BRICK)
 	finish()
 	start()
-	hanok(turn(0,q3(14,10.6,-32)),11,6.5,3.1,2.9,GIWA2)
-	hanok(turn(0,q3(28,10.6,-33)),8.5,6,2.9,2.5)
-	wall(q3(5.6,10.6,-39.6),q3(5.6,10.6,-24.6),1.4)
-	wall(q3(34,10.6,-24.6),q3(22,10.6,-24.6),1.2)
-	# 긴 계단: 세 번 쉬어 올라간다.
+	villa(turn(0,q3(14,10.6,-32.5)),10.8,7,3,SKY_,23,9)
+	villa(turn(0,q3(28,10.6,-33)),8.1,7,2,CREAM,16,10)
+	fence(q3(5.6,10.6,-39.6),q3(5.6,10.6,-24.6),1.3)
+	fence(q3(34,10.6,-24.6),q3(22,10.6,-24.6),1.1)
+	# 무지개 긴 계단: 세 번 쉬어 올라간다.
 	var st=[Vector2(10,0),Vector2(-4,4),Vector2(-8,4),Vector2(-21,8.4),Vector2(-25,8.4),Vector2(-38,12),Vector2(-40,12)]
 	for i in 6:
 		if i%2==0: stairs(34,41,st[i],st[i+1])
-		else: k.box(q3(37.5,-2,(st[i].x+st[i+1].x)*.5),Vector3(7,st[i].y+2.,absf(st[i].x-st[i+1].x)),"cbb99e",0,["d2c2a8",12])
+		else: k.box(q3(37.5,-2,(st[i].x+st[i+1].x)*.5),Vector3(7,st[i].y+2.,absf(st[i].x-st[i+1].x)),STONE,12,[WALK,13])
 	for x in [34.3,37.5,40.7]: handrail(st.slice(0,6).map(func(q): return q3(x,q.y,q.x)))
-	jangseung(q3(20.5,6,-12),0.,16.)
-	tree(q3(20,1.6,4),5.,"e8b43c",3)
-	tree(q3(31.5,6,-11),4.8,"c8553a",5)
-	tree(q3(21,10.6,-28),5.2,"d9803a",6)
+	vent(q3(20.6,6,-12),16.)
+	car(turn(0,q3(20.5,1.6,-3)),"8affb0")
+	for q in [[20.8,1.6,6,0.],[20.5,6,-21,0.],[21,10.6,-37,0.]]: street(q3(q[0],q[1],q[2]),q[3])
+	tree(q3(20,1.6,1.8),4.6,"43b878",3)
+	tree(q3(32,6,-11),4.8,"ff9ac8",5)
+	tree(q3(21,10.6,-28),5.,"5fc86a",6)
 	finish()
-	for i in 6: wisps.append(q3(37.5,1.9+i*1.85+(.0),5.-i*7.5))
-	for i in 4: wisps.append(q3(10.5+i*2.4,18.5,-32))
+	for i in 6: wisps.append(q3(37.5,1.9+i*1.85,5.-i*7.5))
+	for i in 4: wisps.append(q3(10.5+i*2.4,20.3,-32.5))
+	stands+=[[q3(22.4,1.6,7.6),PI,"talk",2],[q3(21.4,1.6,7.7),0.,"no",9],[q3(19.6,10.6,-26.6),0.,"lean",4]]
+	dens+=[q3(23,1.6,-6.3),q3(20,6,-19),q3(21,10.6,-33)]
+
+func stall(x,z,a,s,name_):
+	# 포장마차
+	k.at=turn(a,q3(x,12,z))
+	k.box(q3(0,0,0),q3(4.2,.95,1.3),s,0,["f4e8d0",5])
+	soft(func():
+		for px in [-2,2]:
+			for pz in [-.8,.9]: k.tube(q3(px,0,pz),q3(px,2.5,pz),.05,.05,"d8d4e4",0,5,false)
+		k.ball(q3(-1.1,1.05,0),q3(.42,.2,.42),"e8472e",0,9,5)
+		k.box(q3(.7,.95,0),q3(1.1,.14,.7),"c8b08a",0)
+		for i in 5: k.tube(q3(.3+i*.2,1.05,.1),q3(.3+i*.2,1.5,0),.02,.02,"e8c88a",0,4,false)
+		k.ball(q3(0,2.1,.2),.13,"fff0b8",9,7,5)
+		k.sign_(name_,q3(0,2.72,1.12),3.4,.8,.08))
+	k.hexa([q3(-2.3,2.35,1.4),q3(2.3,2.35,1.4),q3(2.3,2.35,-1.),q3(-2.3,2.35,-1.),q3(-2.1,2.75,.9),q3(2.1,2.75,.9),q3(2.1,3.,-.6),q3(-2.1,3.,-.6)],s,0)
+	lamp(q3(0,.04,1.6),2.9,"ffb86a",.75)
+	k.at=Transform3D.IDENTITY
 
 func upper():
 	start()
-	k.box(q3(0,6,-60),Vector3(92,6,40),"b09a84",3,["cdb596",0])
+	k.box(q3(0,6,-60),Vector3(92,6,40),STONE,3,[WALK,13])
 	k.hard=false
-	ground(-5,5,-58,-40,12.03,"948b9e",4)
-	for r in [[9.,"d8c8a8"],[8.2,"b7a58f"],[4.2,"d9604a"],[2.6,"4a78b8"]]:
+	ground(-5,5,-52,-40,12.03,ROAD,4)
+	for q in [[10.4,"ff5fa8"],[9.9,"3a3270"],[4.6,"7ff4ff"],[4.2,"3a3270"]]:
 		k.ink=0.
-		k.tube(q3(0,12,-64),q3(0,12.05+.01*(9.-r[0]),-64),r[0],r[0],r[1],0,28)
+		k.tube(q3(0,12,-64),q3(0,12.04+.01*(11.-q[0]),-64),q[0],q[0],q[1],0,32)
 	k.ink=1.
-	# 정자: 큰 기와지붕과 여덟 기둥
-	for i in 4:
-		for s in [-1,1]: k.tube(q3(-24+i*3.4,12.6,-66+s*2.8),q3(-24+i*3.4,16.2,-66+s*2.8),.2,.2,"b8443a",0,8)
 	k.hard=true
-	k.box(q3(-18.9,12,-66),Vector3(13,.6,7.6),STONE,3,["b87a4a",5])
-	roof(turn(0,q3(-18.9,16.,-66)),15,10,3.4,GIWA2,1.)
-	k.hexa([q3(-20.5,11.8,-59.),q3(-17.3,11.8,-59.),q3(-17.3,11.8,-62.2),q3(-20.5,11.8,-62.2),q3(-20.5,12.03,-59.),q3(-17.3,12.03,-59.),q3(-17.3,12.6,-62.2),q3(-20.5,12.6,-62.2)],"c98a55",5)
-	# 솟을대문
-	for s in [-1,1]: k.box(q3(s*3.4,12,-42.5),Vector3(.9,4.2,1.),"b8443a",0)
-	k.hard=false
-	k.box(q3(0,15.4,-42.5),Vector3(7.7,.6,.7),"4a8a78",0)
-	k.box(q3(0,16.,-42.4),Vector3(3.2,.95,.3),"33425e",0)
-	k.hard=true
-	say("달빛골목",q3(0,16.46,-42.22),.8,"ffe08a")
-	roof(turn(0,q3(0,16.9,-42.5)),10.5,4.2,1.9,GIWA,.8)
-	wall(q3(4.2,12,-42.5),q3(33,12,-42.5),1.5)
-	wall(q3(-33,12,-42.5),q3(-4.2,12,-42.5),1.5)
+	lamp(q3(0,12.2,-64),11.,"b08aff",.35)
+	# 네온 문
+	for s in [-1,1]: k.box(q3(s*5.6,12,-42.5),Vector3(.9,5.6,.9),"5a5672",12)
+	soft(func():
+		k.box(q3(0,17.2,-42.5),Vector3(12.2,.7,.8),"5a5672",0)
+		k.sign_("banner",q3(0,16.6,-42.),9.6,1.05,.06)
+		k.ink=0.
+		for s in [-1,1]: k.box(q3(s*5.1,12.3,-42.),Vector3(.12,4.9,.12),"ff5fa8",9)
+		k.box(q3(0,17.95,-42.),Vector3(12.,.12,.12),"7ff4ff",9)
+		k.ink=1.)
+	rail([q3(-6.1,18.1,-42.5),q3(6.1,18.1,-42.5)],"네온 문")
+	fence(q3(6.2,12,-42.5),q3(33,12,-42.5),1.3)
+	fence(q3(-33,12,-42.5),q3(-6.2,12,-42.5),1.3)
+	stall(-16,-52,0.,"ff8a3a","tteok")
+	stall(-22.5,-52.6,.12,"ff5f6a","nood")
+	stall(-29,-52.2,-.1,"ffd23f","mandu")
+	shop(turn(0,q3(-26,12,-71)),14,8,2,"b0a8ec",16,["game","beer"],["t_game","t_moon"],3,"ff5fa8")
+	shop(turn(-.35,q3(27,12,-68)),13,8,3,BRICK,23,["pork","pc","kwon"],["t_kwon"],1,"ffd23f")
 	finish()
 	start()
-	hanok(turn(-.5,q3(25,12,-66)),13,7,3.4,3.2,GIWA3)
-	hanok(turn(.9,q3(-39,12,-55)),9,6,3.,2.6)
-	jangseung(q3(8.5,12,-54),PI,18.5)
-	jangseung(q3(-8,12,-73),0.,17.5,"a85a48")
+	k.hexa([q3(-15.6,11.8,-58.),q3(-12.4,11.8,-58.),q3(-12.4,11.8,-62.),q3(-15.6,11.8,-62.),q3(-15.6,12.03,-58.),q3(-12.4,12.03,-58.),q3(-12.4,13.5,-62.),q3(-15.6,13.5,-62.)],"ff8a4a",5)
+	vent(q3(8.5,12,-54),18.5)
+	vent(q3(-9,12,-74),17.5,PI)
 	bank(q3(46,12,-48),q3(46,12,-79),3.)
-	bank(q3(-28,12,-79.6),q3(-46,12,-79.6),2.6)
-	for i in 6: tree(q3(-40+i*15.6,12,-77),5.8,["e8b43c","c8553a","d9803a"][i%3],i*3)
-	k.box(q3(0,8,-80.3),Vector3(94,8.,1.),"b98d74",3)
-	k.box(q3(46.6,8,-60),Vector3(1.,8.,41),"b98d74",3)
-	k.box(q3(-46.6,8,-60),Vector3(1.,8.,41),"b98d74",3)
-	k.box(q3(-46.5,-3,-17),Vector3(1.,16.,56),"b98d74",2)
-	k.box(q3(46.8,-3,-17),Vector3(1.,16.,56),"b98d74",2)
+	bank(q3(-10,12,-79.8),q3(-46,12,-79.8),2.6)
+	for i in 5: tree(q3(-3+i*9.6,12,-77),5.4,["43b878","ff9ac8","5fc86a"][i%3],i*3)
+	for q in [[12,-48,0.],[-10,-48,0.],[14,-74,0.],[-13,-66,0.]]: street(q3(q[0],12,q[1]),q[2],"e8d0ff")
+	for q in [[q3(0,8,-80.3),Vector3(94,8.,1.)],[q3(46.6,8,-60),Vector3(1.,8.,41)],[q3(-46.6,8,-60),Vector3(1.,8.,41)],[q3(-46.5,-3,-17),Vector3(1.,16.,56)],[q3(46.8,-3,-17),Vector3(1.,16.,56)]]: k.box(q[0],q[1],"8f8ab8",12)
 	finish()
-	for i in 5: wisps.append(q3(-23.6+i*2.4,20.6,-66))
+	for i in 5: wisps.append(q3(-31+i*2.4,20.,-71))
+	stands+=[[q3(-16.6,12,-50.1),PI*.5,"idle",6],[q3(-15.2,12,-50.1),PI*.5,"talk",1],[q3(-23,12,-50.6),PI*.5,"arms",7],[q3(-28.6,12,-50.3),PI*.5,"yes",4]]
+	walks.append([q3(-34,12,-46),q3(-9,12,-46),q3(-9,12,-49),q3(-34,12,-49)])
+	dens+=[q3(16,12,-50),q3(18,12,-60),q3(-14,12,-70),q3(30,12,-56)]
 
 func sky_road():
 	start()
-	island(q3(27,24,-40),5.5,.4)
-	island(q3(30,27,2),6.,-.6)
-	island(q3(-24,22,24),5.,.9)
-	# 윗마을 장승에서 솟아 빛줄기를 타고 섬을 지나 광장으로 내려온다.
-	var a=light_road([q3(8.5,14.8,-55.),q3(8.7,17.9,-58.6),q3(12,19.6,-62.),q3(20,22,-61),q3(30,26,-52),q3(27.5,29.6,-40),q3(20,29,-26),q3(25,31.4,-10),q3(30,33.6,2),q3(24,29.5,16),q3(4,26,28),q3(-14,26.5,30),q3(-24,28,24),q3(-34,22,12),q3(-38,15,22),q3(-30,8,36),q3(-14,3.2,40),q3(0,1.5,38)])
-	for i in range(6,a.size()-4,5): wisps.append(a[i]+Vector3(0,.9,0))
+	island(q3(27,25,-40),5.5,.4,"ice")
+	island(q3(30,27,2),6.,-.6,"cat")
+	island(q3(-24,22,24),5.,.9,"flower")
+	# 윗마을 환풍구에서 솟아 네온 노선을 타고 섬을 지나 광장으로 내려온다.
+	var a=light_road([q3(8.5,14.8,-55.),q3(8.7,17.9,-58.6),q3(12,19.6,-62.),q3(20,22,-61),q3(32,27,-52),q3(27.5,30.6,-40),q3(20,29.5,-26),q3(25,31.4,-10),q3(30,33.6,2),q3(24,29.5,16),q3(4,26,28),q3(-14,26.5,30),q3(-24,28,24),q3(-34,22,12),q3(-38,15,22),q3(-31,9,34),q3(-20,3.6,41.5),q3(-6,1.5,41)])
+	for i in range(6,a.size()-4,6): wisps.append(a[i]+Vector3(0,.9,0))
 	finish()
 
 func far():
-	# 멀리 산과 아랫마을 불빛
+	# 아파트와 먼 도시 불빛
 	start()
 	k.hard=false
-	k.ink=1.6
-	for q in [[-95,-130,60,46],[-30,-160,80,64],[55,-150,70,54],[120,-90,60,44],[-130,-40,60,40],[-120,60,50,26],[130,30,56,30]]:
-		k.ball(q3(q[0],-8,q[1]),Vector3(q[2],q[3],q[2]*.8),"66769a",0,14,9,.09,q[0])
-	k.ink=1.
-	ground(-260,260,70,240,-4,"6f7f6a",8)
-	ground(-260,-47,-200,70,-4,"6f7f6a",8)
-	ground(47,260,-200,70,-4,"6f7f6a",8)
-	for i in 34:
-		var x=-150.+fposmod(i*61.7,300.)
-		var z=88.+fposmod(i*37.3,90.)
-		var h=5.+i*7%9
-		k.box(q3(x,-4,z),Vector3(7+i%4*2,h,7),["b9a08c","a88a80","c4b094"][i%3],0)
-		for j in 3: k.box(q3(x-2+j*2,-2+j%2*2.4,z-3.55),Vector3(1.1,1.2,.1),"ffd98a",9)
+	ground(-260,260,71,260,-4,"3a3a66",4)
+	ground(-260,-47,-240,71,-4,"3a3a66",4)
+	ground(47,260,-240,71,-4,"3a3a66",4)
+	ground(-47,47,-240,-81,-4,"3a3a66",4)
+	for i in 9:
+		var x=-74+i*18.5
+		var h=30.+i*5%4*5
+		k.box(q3(x,-4,-104-absf(i-4)*3),Vector3(13,h,9),["7a70b8","6a7cc0","8a6cb0"][i%3],22)
+		k.box(q3(x,h-4.2,-104-absf(i-4)*3+4.6),Vector3(13.2,.3,.2),["ff5fa8","7ff4ff","ffe14a"][i%3],9)
+	for i in 46:
+		var a=i*2.399
+		var d=100.+i*41%70
+		var q=q3(cos(a)*d,-4,sin(a)*d*1.05-6)
+		if absf(q.x)<62 and q.z<62 and q.z>-100: q.x=signf(q.x+.1)*(66+i%9*3)
+		var h=8.+i*17%34
+		k.box(q,Vector3(9+i%4*3,h,9+i%3*3),["5a5a90","4a5086","6a5a98","50608f"][i%4],22)
+		if i%4==0: k.box(q+Vector3(0,h,0),Vector3(.3,4,.3),"ff4a6a",9)
+	# 언덕 위 전망탑
+	k.ball(q3(-88,-10,-120),q3(50,34,34),"33406a",0,12,8,.07,2)
+	k.tube(q3(-88,20,-120),q3(-88,46,-120),1.4,1.,"c8c8e0",0,8)
+	k.tube(q3(-88,46,-120),q3(-88,51,-120),4.6,5.2,"8fa0d8",22,14)
+	k.tube(q3(-88,51,-120),q3(-88,70,-120),.7,.1,"ff5fa8",9,6)
 	k.hard=true
 	finish()
+
+func pools():
+	# 바닥에 번지는 불빛: 밝기를 더하는 얇은 원판
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for g in glowing:
+		for ring in [[0.,.55,1.,.62],[.55,1.,.62*.5,0.]]:
+			for i in 20:
+				var a=TAU*i/20.
+				var b=TAU*(i+1)/20.
+				var v=[[a,ring[0],ring[2]],[a,ring[1],ring[3]],[b,ring[1],ring[3]],[a,ring[0],ring[2]],[b,ring[1],ring[3]],[b,ring[0],ring[2]]]
+				for q in v:
+					st.set_color(g[2]*(g[3]*q[2]*.55))
+					st.add_vertex(g[0]+Vector3(cos(q[0]),0,sin(q[0]))*q[1]*g[1]+Vector3(0,.03,0))
+	var m=StandardMaterial3D.new()
+	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
+	m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo=true
+	m.cull_mode=BaseMaterial3D.CULL_DISABLED
+	st.set_material(m)
+	var o=MeshInstance3D.new()
+	o.mesh=st.commit()
+	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return o
+
+func make_train():
+	var t=Kit.new()
+	t.hard=false
+	for i in 4:
+		var x=(i-1.5)*12.4
+		t.box(q3(x,.35,0),q3(12,2.9,2.9),"eef2fa",0)
+		t.box(q3(x,1.1,0),q3(12.02,.35,2.94),"2fb870",0)
+		for s in [-1,1]:
+			for j in 5: t.box(q3(x-4.6+j*2.3,1.65,s*1.46),q3(1.6,1.05,.06),"ffe9b0",7)
+		t.box(q3(x,3.25,0),q3(10,.3,1.8),"b8c0d8",0)
+	t.box(q3(24.7,1.5,0),q3(.12,1.2,2.4),"2a2f52",0)
+	for s in [-1,1]: t.box(q3(24.75,.7,s),q3(.12,.3,.5),"fff6d0",9)
+	return t.node()

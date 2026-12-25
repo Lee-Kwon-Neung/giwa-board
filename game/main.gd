@@ -1,10 +1,10 @@
 extends Node3D
-# 기와보드. 달빛골목을 짓고, 카메라와 조작, 점수, 도깨비불을 맡는다.
+# 기와보드. 번개동을 짓고, 카메라와 조작, 점수, 도깨비불, 때리는 맛(멈칫, 흔들림, 느린 장면)을 맡는다.
 const Town=preload("res://town.gd")
 const Rider=preload("res://rider.gd")
 const Hero=preload("res://hero.gd")
 const Kit=preload("res://kit.gd")
-const VERSION="v0.1"
+const VERSION="v0.2"
 var town
 var rider
 var hero
@@ -42,6 +42,13 @@ var slow=0.
 var fine=true
 var pad_t=0.
 var ghost=[]
+var fight
+var crowd
+var stop=0.       # 때린 순간 잠깐 멈칫
+var slowmo=0.     # 진화와 결정타 장면
+var kick=0.       # 카메라가 훅 당겨지는 정도
+var pace_now=1.
+var pops=[]       # 화면에 붙는 숫자와 말풍선 [자리, 글, 나이, 색, 크기, 말풍선인지]
 var auto=null     # 시험용: 정해 둔 입력
 
 func _ready():
@@ -50,20 +57,20 @@ func _ready():
 	var e=WorldEnvironment.new()
 	e.environment=Environment.new()
 	e.environment.background_mode=Environment.BG_COLOR
-	e.environment.background_color=Color("e8906f")
+	e.environment.background_color=Color("b06ad0")
 	e.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	e.environment.ambient_light_color=Color("8f86c4")
-	e.environment.ambient_light_energy=.92
+	e.environment.ambient_light_color=Color("a6b0ec")
+	e.environment.ambient_light_energy=.84
 	e.environment.fog_enabled=true
 	e.environment.fog_mode=Environment.FOG_MODE_DEPTH
-	e.environment.fog_light_color=Color("e59a86")
-	e.environment.fog_depth_begin=45.
-	e.environment.fog_depth_end=250.
-	e.environment.fog_density=.72
+	e.environment.fog_light_color=Color("9a6ad8")
+	e.environment.fog_depth_begin=60.
+	e.environment.fog_depth_end=330.
+	e.environment.fog_density=.62
 	add_child(e)
-	sun.rotation_degrees=Vector3(-42,-52,0)
-	sun.light_color=Color("ffe2b0")
-	sun.light_energy=.8
+	sun.rotation_degrees=Vector3(-48,-38,0)
+	sun.light_color=Color("ffe2bc")
+	sun.light_energy=.52
 	sun.shadow_enabled=true
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance=42.
@@ -88,6 +95,12 @@ func _ready():
 	hero=Hero.new()
 	add_child(hero)
 	rider.did.connect(on_did)
+	fight=load("res://fight.gd").new()
+	add_child(fight)
+	fight.setup(self)
+	crowd=load("res://crowd.gd").new()
+	add_child(crowd)
+	crowd.setup(self)
 	cam.far=520.
 	cam.near=.08
 	add_child(cam)
@@ -106,6 +119,8 @@ func _ready():
 		stick=Vector2.ZERO
 		rider.hold=false)
 	reset()
+	rider.ahead=Vector3.BACK
+	rider.pos=Vector3(-3,0,36)
 
 func reset():
 	rider.pos=Vector3(2.5,0,31)
@@ -147,7 +162,7 @@ func make_fx():
 	s.radial_segments=8
 	s.rings=4
 	fx_mesh.multimesh.mesh=s
-	fx_mesh.multimesh.instance_count=90
+	fx_mesh.multimesh.instance_count=130
 	fx_mesh.multimesh.visible_instance_count=0
 	var m=StandardMaterial3D.new()
 	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -180,9 +195,33 @@ func make_fx():
 
 func puff(o,n,col,speed=2.,size=.2,life=.45,up=1.):
 	for i in n:
-		if fx.size()>=90: fx.pop_front()
+		if fx.size()>=130: fx.pop_front()
 		var a=Vector3(randf_range(-1,1),randf_range(-.2,1)*up,randf_range(-1,1))
 		fx.append([o+a*.1,a*speed,0.,life*randf_range(.7,1.2),size*randf_range(.6,1.2),col])
+
+func stars(o,n,dir):
+	# 맞은 자리에서 튀는 조각
+	for i in n:
+		if fx.size()>=130: fx.pop_front()
+		var a=(Vector3(randf_range(-1,1),randf_range(-.6,1),randf_range(-1,1)).normalized()+dir*.6)
+		fx.append([o,a*randf_range(6,14),0.,randf_range(.2,.4),randf_range(.12,.26),Color(["ffe14a","ffffff","ff9ad0","7ff4ff"][i%4])])
+
+func pop(o,s,col,big=1.):
+	pops.append([o,s,0.,col,big,false])
+	if pops.size()>14: pops.pop_front()
+
+func bubble(o,s,col):
+	pops.append([o,s,0.,col,1.,true])
+	if pops.size()>14: pops.pop_front()
+
+func buzz(ms):
+	if OS.has_feature("web") and hud.seen_touch: Input.vibrate_handheld(ms)
+
+func near_miss():
+	combo.append("아슬아슬")
+	base+=40
+	rest=0.
+	rider.spirit=minf(100.,rider.spirit+5.)
 
 func shout(s,col="ffe08a",big=1.): words.append([s,0.,col,big,randf_range(-.12,.12)])
 
@@ -195,25 +234,52 @@ func on_did(what,data):
 			rest=0.
 			if combo.size()>9: combo.pop_front()
 			rider.spirit=minf(100.,rider.spirit+4.)
+			fight.fill(2.5)
+			if combo.size()%4==0: crowd.cheer()
+		"push":
+			kick=maxf(kick,.16)
+			puff(rider.pos-rider.ahead*.4,2,Color("d8d0ea"),1.4,.16)
+		"hurt":
+			shout("으악!","ff7a7a",1.4)
+			shake=.9
+			stop=.1
+			combo.clear()
+			base=0
+			buzz(120)
+			hero.play("hit")
+			puff(rider.pos+Vector3(0,.7,0),12,Color("b08aff"),5.,.26)
 		"rail":
-			combo.append({"달빛길":"달빛길 타기","전깃줄":"전깃줄 타기","용마루":"용마루 타기"}.get(data,data+" 타기"))
+			combo.append(data+" 타기")
 			base+=150
 			rest=0.
+			fight.fill(2.5)
+			stop=maxf(stop,.03)
+			kick=maxf(kick,.35)
 			shout(["촤아악!","끼이익!","스르륵!"][randi()%3],"9ff2ff")
 		"land":
-			shake=maxf(shake,data*.5)
-			puff(rider.pos,int(3+data*8),Color("f0dcc0"),1.5+data*3.,.24)
-			if data>.7: shout("쿵!","fff3d6",1.2)
+			shake=maxf(shake,data*.7)
+			puff(rider.pos,int(3+data*10),Color("d8d0ea"),1.5+data*4.,.24)
+			if data>.45:
+				fight.rings.append([rider.pos+rider.n*.08,rider.n,0.,.32,1.6+data*2.4,"ffffff",.22])
+				if data>.62:
+					stop=maxf(stop,.045)
+					buzz(25)
+					shout("쿵!","fff3d6",1.2)
+					if not hero.act in ["hit"]: hero.play("land")
 		"jump":
-			puff(rider.pos,4,Color("f0dcc0"),1.6,.18)
+			puff(rider.pos,4,Color("d8d0ea"),1.6,.18)
 			if data: shout("탓!","fff3d6")
 		"twice":
 			puff(rider.pos,14,Color("7fe8ff"),4.,.24)
 			shout("훅!","9ff2ff")
 		"boost":
 			puff(rider.pos,16,Color("7fe8ff"),4.,.28)
-			shout("질주!","9ff2ff",1.4)
-			shake=.35
+			shout("질주!","9ff2ff",1.5)
+			fight.rings.append([rider.pos+Vector3(0,.8,0),rider.ahead,0.,.35,3.4,"7ff4ff",.35])
+			kick=1.
+			stop=maxf(stop,.05)
+			buzz(35)
+			shake=.55
 			hero.shout=.5
 		"pad":
 			puff(rider.pos,22,Color("7fe8ff"),6.,.32)
@@ -221,7 +287,7 @@ func on_did(what,data):
 			hero.shout=.7
 			shake=.4
 		"flip": hero.shout=.35
-		"back": tell("도깨비가 건져 줬다!")
+		"back": tell("파트너가 건져 줬다!")
 		"empty": tell("기운이 모자라! 묘기로 채우자")
 		"grind":
 			base+=int(ceil(data*6.))
@@ -236,8 +302,9 @@ func tell(s):
 func start():
 	if mode!="title": return
 	mode="play"
+	reset()
 	free_look=0.
-	tell("도깨비불 %d개를 모아 보자!"%town.wisps.size())
+	tell("검은 신호 몬스터가 나타났다! 파트너와 함께 달리자")
 	audio.begin()
 
 func keys():
@@ -247,7 +314,13 @@ func keys():
 func _process(delta):
 	step(minf(delta,.1))
 
-func step(delta):
+func step(real):
+	# 때린 순간에는 거의 멈추고, 진화할 때는 느리게 흐른다.
+	stop=maxf(0.,stop-real)
+	slowmo=maxf(0.,slowmo-real)
+	pace_now=.06 if stop>0. else (.25 if slowmo>.25 else 1.-.75*slowmo/.25)
+	kick=move_toward(kick,0.,real*3.2)
+	var delta=real*pace_now
 	t+=delta
 	if rider.space==null:
 		if get_world_3d().direct_space_state==null: return
@@ -262,12 +335,23 @@ func step(delta):
 		for i in n: rider.tick(delta/n)
 	touch_things(delta)
 	place(delta)
-	watch(delta)
-	tally(delta)
+	fight.run(delta)
+	crowd.run(delta)
+	trains(delta)
+	watch(real,delta)
+	tally(real)
 	draw_fx(delta)
-	audio.run(delta)
-	speed_watch(delta)
+	audio.run(real)
+	speed_watch(real)
 	hud.queue_redraw()
+
+func trains(_dt):
+	# 고가 위로 전철이 지나간다.
+	var q=fposmod(t,26.)
+	var x=-170.+q*30.
+	town.train.position=Vector3(x,7.75,49)
+	town.train.visible=x<170.
+	if x>-60. and x<60. and rider.pos.distance_to(Vector3(clampf(rider.pos.x,x-24,x+24),7.75,49))<16.: shake=maxf(shake,.12)
 
 # 느린 기기에서는 그림자부터 끈다.
 func speed_watch(delta):
@@ -298,10 +382,11 @@ func touch_things(delta):
 			got[i]=true
 			puff(o,12,Color("bff6ff"),3.5,.18)
 			rider.spirit=minf(100.,rider.spirit+14.)
+			fight.fill(5.)
 			base+=50
 			audio.wisp(combo.size())
 			if got.size()==town.wisps.size():
-				tell("달빛골목 도깨비불을 모두 모았다!")
+				tell("번개동 도깨비불을 모두 모았다!")
 				shout("완주!","ffd257",2.)
 			continue
 		var s=1.+sin(t*5.+i)*.07
@@ -311,6 +396,7 @@ func place(delta):
 	var f=rider.ahead
 	var b=Basis(f.cross(rider.up).normalized(),rider.up,-f).orthonormalized()
 	hero.transform=Transform3D(b,rider.pos)
+	hero.front=mode=="title"
 	hero.pose(delta,rider)
 	hero.flutter(delta,cam_at,rider.v)
 	# 착지할 자리
@@ -326,7 +412,7 @@ func place(delta):
 		if (sp>9.5 or rider.state=="rail") and t>.5: trail.push_front([rider.pos+rider.up*.1,b.x,0.])
 		for q in trail: q[2]+=delta
 		while trail.size()>26 or trail.size() and trail[-1][2]>.42: trail.pop_back()
-		if rider.state=="ground" and rider.slide>.5 and randf()<.7: puff(rider.pos,1,Color("f0dcc0"),1.4,.22)
+		if rider.state=="ground" and rider.slide>.5 and randf()<.7: puff(rider.pos,1,Color("d8d0ea"),1.4,.22)
 	var im=trail_mesh.mesh
 	im.clear_surfaces()
 	if trail.size()>2:
@@ -339,11 +425,11 @@ func place(delta):
 			im.surface_add_vertex(q[0]-q[1]*.16*k)
 		im.surface_end()
 
-func watch(delta):
-	shake=move_toward(shake,0.,delta*1.8)
+func watch(real,delta):
+	shake=move_toward(shake,0.,real*2.4)
 	free_look-=delta
 	if mode=="title":
-		var a=sin(t*.3)*.3+PI*.5+.75
+		var a=sin(t*.3)*.25-PI*.5+.75
 		var o=rider.pos+Vector3(0,.95,0)
 		cam.fov=42.
 		# 가로 화면에서는 오른쪽으로 비켜 제목 자리를 낸다.
@@ -362,8 +448,8 @@ func watch(delta):
 		var d=wrapf(goal-yaw,-PI,PI)
 		var back=clampf(1.35-absf(d)/PI*1.5,.12,1.)
 		yaw+=d*(1.-exp(-delta*2.6*back))
-		pitch=lerpf(pitch,clampf(.2-v.y*.012,.04,.5),1.-exp(-delta*1.8))
-	dist=lerpf(dist,3.9+sp*.085+float(rider.state!="ground")*.5,1.-exp(-delta*3.))
+		pitch=lerpf(pitch,clampf(.17-v.y*.012,.03,.5),1.-exp(-delta*1.8))
+	dist=lerpf(dist,4.1+sp*.075+float(rider.state!="ground")*.5+(1.5 if fight.stage==3 else 0.),1.-exp(-delta*3.))
 	var o=rider.pos+Vector3(0,1.1,0)+(rider.n*1.1 if rider.on_wall() else Vector3.ZERO)
 	cam_target=cam_target.lerp(o,1.-exp(-delta*14.)) if cam_target.distance_to(o)<9. else o
 	var dirv=Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
@@ -374,11 +460,21 @@ func watch(delta):
 	var from=cam_target+dirv*near_
 	cam.look_at_from_position(from,cam_target+Vector3(0,.15,0))
 	var port=hud.size.y>hud.size.x
-	cam.fov=lerpf(cam.fov,(74. if port else 62.)+clampf(sp-8.,0.,14.)*1.3+(8. if rider.boost>0. else 0.),1.-exp(-delta*5.))
-	cam.rotate_object_local(Vector3.FORWARD,rider.lean*.035)
+	cam.fov=lerpf(cam.fov,(74. if port else 62.)+clampf(sp-6.,0.,18.)*1.45+(9. if rider.boost>0. else 0.),1.-exp(-delta*5.))
+	if fight.evo>0.:
+		# 진화 장면: 앞으로 돌아가 파트너를 잡는다.
+		var q=sin(clampf(fight.evo/1.7,0.,1.)*PI)
+		var o2=fight.pal_at+Vector3(0,[0.,.6,1.1,1.75][fight.stage],0)
+		var a=yaw+PI*.8*q
+		var at_=from.lerp(o2+Vector3(sin(a),.12,cos(a))*[0.,3.,4.4,7.2][fight.stage]*(1.35 if hud.size.y>hud.size.x else 1.),q)
+		cam.look_at_from_position(at_,(cam_target+Vector3(0,.15,0)).lerp(o2,q))
+		from=at_
+	cam.rotate_object_local(Vector3.FORWARD,rider.lean*.05)
+	cam.fov=clampf(cam.fov+kick*real*46.,30.,112.)
 	if shake>0.:
-		cam.h_offset=sin(t*71.)*shake*.1
-		cam.v_offset=sin(t*83.)*shake*.12
+		var c=Time.get_ticks_msec()*.001
+		cam.h_offset=sin(c*71.)*shake*.13
+		cam.v_offset=sin(c*83.)*shake*.16
 	cam_at=from
 	dome.position=from
 var cam_target=Vector3(0,1,30)
@@ -387,6 +483,8 @@ var near_=5.
 func tally(delta):
 	note_t-=delta
 	for w in words: w[1]+=delta
+	for p in pops: p[2]+=delta
+	pops=pops.filter(func(p): return p[2]<(1.5 if p[5] else .7))
 	words=words.filter(func(w): return w[1]<.85)
 	if words.size()>4: words=words.slice(-4)
 	if rider.state=="ground" and not rider.on_wall(): rest+=delta
@@ -420,6 +518,9 @@ func press_jump():
 	rider.want=.14
 	rider.hold=true
 
+func press_pal():
+	if mode=="play": fight.evolve()
+
 func press_trick():
 	if mode=="play": rider.flip()
 
@@ -432,5 +533,6 @@ func _unhandled_key_input(e):
 		if mode=="title": return start()
 		match e.keycode:
 			KEY_SHIFT,KEY_J,KEY_E: press_trick()
+			KEY_K,KEY_F,KEY_Q: press_pal()
 			KEY_R: reset()
 			KEY_M: audio.toggle()
