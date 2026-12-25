@@ -98,8 +98,9 @@ func dress(l,own=true,low=true):
 	if kind in ["shorts","skirt"]:
 		k.add("legs"+z,skin,0,.8)
 		k.add("sock"+z,l.get("sock","ffffff"),0,.7)
-	k.add(kind+z,pants)
-	if kind=="pants": k.add("cuffleg"+z,l.get("ankle",pants),0,.7)
+	k.add(kind+(z if kind!="cargo" else ""),pants)
+	if kind=="cargo": k.add("pocket",l.get("pocket",pants),0,.8)
+	if kind in ["pants","cargo"]: k.add("cuffleg"+z,l.get("ankle",pants),0,.7)
 	k.add("shoe"+z,l.get("shoe","ffffff"))
 	k.add("sole"+z,l.get("sole","ffffff"),0,.8)
 	if l.has("shoe2"): k.add("trim"+z,l.shoe2,0,.5)
@@ -109,6 +110,11 @@ func dress(l,own=true,low=true):
 	if l.has("phones"):
 		k.add("phones",l.phones,0,.7)
 		k.add("phonelight","7ff4ff",9,.3)
+	if l.has("streak"): k.add("streak",l.streak,10,.8)
+	if l.has("mp3"):
+		k.add("mp3",l.mp3,0,.5)
+		k.add("mp3face","9affb0",9,.2)
+		k.add("band",l.band,0,.5)
 	if l.has("neon"):
 		k.add("neon",l.neon,9,.45)
 		k.add("emblem",l.get("emblem","ffe14a"),9,.6)

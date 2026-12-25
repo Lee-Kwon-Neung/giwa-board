@@ -16,6 +16,8 @@ var rails=[]      # 탈 수 있는 선 {pts, kind, box, run}
 var pads=[]       # 환풍구 [자리, 솟는 빠르기]
 var wisps=[]      # 도깨비불 자리
 var walks=[]      # 사람들이 도는 길
+var toys=[]       # 만지면 반응하는 것 {k 종류, at 자리, n 이름}
+var bounce=[]     # 방방 [가운데, 반지름]
 var stands=[]     # 서 있거나 앉은 사람 [자리, 방향, 동작, 사람 번호]
 var dens=[]       # 몬스터가 나오는 자리
 var body=StaticBody3D.new()
@@ -136,7 +138,8 @@ func rooftop(w,d,h,seed_,s="3fae86"):
 	if seed_%3==0:
 		# 빨랫줄
 		for x in [-1.6,1.6]: k.tube(q3(x,h,.6),q3(x,h+1.5,.6),.035,.035,"8a86a0",0,5,false)
-		for i in 4: k.box(q3(-1.2+i*.8,h+.75,.6),q3(.55,.72,.03),["ff8aa8","ffffff","7fc8f0","ffe07a"][i],0)
+		k.tube(q3(-1.6,h+1.5,.6),q3(1.6,h+1.5,.6),.015,.015,"f0ece0",0,4,false)
+		for i in 4: toys.append({"k":"wash","at":k.at*Transform3D(Basis.IDENTITY,q3(-1.15+i*.78,h+1.5,.6)),"n":str(i)})
 	else:
 		k.box(q3(-tx*.6,h,.4),q3(.95,.75,.5),"e6e8ee",0)
 		k.tube(q3(-tx*.6-.2,h+.38,.66),q3(-tx*.6-.2,h+.38,.7),.25,.25,"8a90a8",0,10)
@@ -221,8 +224,7 @@ func conv(xf):
 	k.at=keep
 
 func vend():
-	k.box(q3(0,0,0),q3(1.1,1.95,.8),"d8342c",0)
-	k.sign_("vend",q3(0,1.,.42),1.02,1.8,0.)
+	toys.append({"k":"vend","at":k.at})
 	lamp(q3(0,.03,1.2),1.5,"ff9a8a",.5)
 
 func fence(a,b,h=1.5,s="c9c3d6"):
@@ -337,17 +339,75 @@ func bike(xf,s):
 	k.hard=true
 	k.at=keep
 
-func board_sign(xf,name_):
-	# 가게 앞 세움 간판
-	var keep=k.at
-	k.at=keep*xf
+func toy(kind,x,y,z,a=0.,n=""): toys.append({"k":kind,"at":turn(a,q3(x,y,z)),"n":n})
+
+func clothesline(a,b,n):
+	# 골목을 가로지르는 빨랫줄
 	k.hard=false
-	k.hexa([q3(-.42,0,.26),q3(.42,0,.26),q3(.42,0,.20),q3(-.42,0,.20),q3(-.42,.98,.05),q3(.42,.98,.05),q3(.42,.98,-.01),q3(-.42,.98,-.01)],"f4ecd8",5)
-	k.hexa([q3(-.42,0,-.20),q3(.42,0,-.20),q3(.42,0,-.26),q3(-.42,0,-.26),q3(-.42,.98,.01),q3(.42,.98,.01),q3(.42,.98,-.05),q3(-.42,.98,-.05)],"e0d4bc",5)
-	k.at=k.at*Transform3D(Basis(Vector3.RIGHT,-.21),q3(0,.52,.17))
-	k.sign_(name_,Vector3.ZERO,.76,.30,0.)
+	for q in [a,b]: k.tube(q-Vector3(0,1.75,0),q+Vector3(0,.08,0),.035,.035,"8a86a0",0,5,false)
+	k.tube(a,b,.014,.014,"f0ece0",0,4,false)
+	k.hard=true
+	var d=(b-a).normalized()
+	for i in n: toys.append({"k":"wash","at":Transform3D(Basis(d,Vector3.UP,d.cross(Vector3.UP)),a.lerp(b,(i+.7)/(n+.4))),"n":str(i%4)})
+
+func trampoline(o,r_):
+	# 방방: 둥근 틀과 그물, 가운데를 밟으면 하늘로
+	k.tube(o,o+Vector3(0,.42,0),r_+1.1,r_,"4a7fd8",0,20)
+	k.hard=false
+	k.ink=0.
+	k.tube(o+Vector3(0,.42,0),o+Vector3(0,.44,0),r_-.12,r_-.12,"ff6a5a",0,20)
+	k.tube(o+Vector3(0,.44,0),o+Vector3(0,.455,0),r_-.55,r_-.55,"3a3448",0,20)
+	k.ink=1.
+	for i in 8:
+		var a=TAU*i/8.
+		var p=o+Vector3(cos(a),0,sin(a))*(r_+.9)
+		k.tube(p,p+Vector3(0,2.5,0),.05,.05,["ffe14a","ff8ac0","7fe0a0","7fc8f0"][i%4],0,6)
+		k.ball(p+Vector3(0,2.55,0),.10,"ffffff",0,6,5)
+	k.hard=true
+	bounce.append([o+Vector3(0,.42,0),r_])
+
+func tvs(o,a):
+	# 폰나라 옆 진열장의 뚱뚱한 텔레비전들
+	var keep=k.at
+	k.at=turn(a,o)
+	k.hard=false
+	for q in [[-.55,0,.72,"5a5464"],[.35,0,.80,"8a8494"],[-.12,.62,.70,"6a4a3a"]]:
+		k.box(q3(q[0],q[1],0),q3(q[2],q[2]*.80,.58),q[3],0)
+		k.box(q3(q[0]-.06,q[1]+.10,.29),q3(q[2]*.70,q[2]*.56,.03),["7ae0ff","ff9ad0","ffe88a"][int(q[2]*10)%3],9)
+		k.ball(q3(q[0]+q[2]*.40,q[1]+.40,.30),.03,"2a2430",0,5,4)
 	k.hard=true
 	k.at=keep
+
+func memory():
+	# 2000~2010년대의 동네 살림
+	start()
+	trampoline(q3(36.8,0,26.5),2.5)
+	tvs(q3(43.2,0,60.6),PI)
+	tvs(q3(-31.6,0,60.6),PI)
+	clothesline(q3(-29.6,3.75,7.6),q3(-22.4,3.75,7.6),6)
+	clothesline(q3(-21.2,8.2,-10.4),q3(-21.2,8.2,-18.2),6)
+	clothesline(q3(18.6,8.2,-9.6),q3(22.6,8.2,-15.6),5)
+	clothesline(q3(18.8,12.8,-26.2),q3(22.6,12.8,-31.8),5)
+	clothesline(q3(-31.4,12.8,-27.4),q3(-24.4,12.8,-27.4),6)
+	# 비디오 가게 앞 반납함과 만화책 선반
+	k.hard=false
+	k.box(q3(-20.6,0,60.9),q3(.7,1.05,.5),"2443a8",0)
+	k.box(q3(-20.6,.72,60.62),q3(.5,.08,.04),"1a1430",0)
+	for i in 3:
+		k.box(q3(21.6,.12+i*.42,60.8),q3(1.5,.05,.36),"b8885a",5)
+		for j in 11: k.box(q3(20.95+j*.13,.17+i*.42,60.8),q3(.10,.27+.03*((i+j)%3),.24),["ff6a5a","ffd24a","5fb8f0","7fd08a","f4ecd8","c08ae8"][(i*5+j)%6],0)
+	k.hard=true
+	finish()
+	for q in [[-33.4,60.,"chick"],[-22.6,60.2,"toy"],[.2,60.6,"game"],[11.8,60.2,"tteok"],[23.6,60.2,"land"],[33.8,60.,"nood"],[41.8,59.8,"wash"]]: toy("sign",q[0],0,q[1],PI+.25*sin(q[0]),q[2])
+	toy("sign",-31.8,1.6,6.8,1.3,"ice")
+	toy("sign",23.6,1.6,-1.6,-1.4,"hair")
+	toy("sign",-19.4,12,-65.2,0.,"game")
+	toy("sign",20.4,12,-62.4,-.3,"pork")
+	for q in [[-28.4,60.7],[-26.6,60.7],[38.6,60.9]]: toy("gacha",q[0],0,q[1],PI)
+	for q in [[-24.6,60.3],[-23.6,60.4],[-1.6,60.9]]: toy("arcade",q[0],0,q[1],PI)
+	for q in [[-29.6,0,33,1.57],[8.9,0,41.6,.3],[-19,1.6,-6.6,.4],[20.8,6,-22.8,0],[-24.5,10.6,-39.2,.2],[-6.6,12,-52.,.5]]: toy("vend",q[0],q[1],q[2],q[3])
+	for q in [[13.4,0,41.8],[-20.6,0,15.4],[33.4,0,18.4],[-36.6,0,43.],[-6.9,1.6,3.6],[21.6,1.6,-5.6],[-6.8,6,-20.6],[31.4,6,-9.4],[-7.4,10.6,-37.4],[7.2,10.6,-37.6],[12.8,12,-46.4],[-35.6,12,-56.4]]: toy("crate",q[0],q[1],q[2],q[0])
+	for q in [[4.4,0,33.4],[4.4,0,31.],[4.4,0,28.6],[-4.6,0,22.4],[-4.6,0,20.],[24.4,0,55.4],[-8.8,12,-47.],[8.4,12,-47.]]: toy("cone",q[0],q[1],q[2])
 
 func garden():
 	start()
@@ -357,7 +417,6 @@ func garden():
 		bush(q3(q[0]-.8,0,q[1]-.4),q[2]*.45,"4aa060",q[3]+3)
 		weeds(q3(q[0]-1.3,0,q[1]+.6),q3(q[0]+1.4,0,q[1]+.8),9,q[3])
 	for q in [[-39.6,60.9,0,4,0],[-29.8,61.2,0,3,1],[-6.4,61.4,0,3,2],[4.6,61.,0,4,3],[16.,61.4,0,3,1],[26.6,60.9,0,4,2],[37.2,61.2,0,3,0]]: pots(q3(q[0],0,q[1]),q[2],q[3],q[4])
-	for q in [[-33.4,60.,"chick"],[-22.4,60.4,"toy"],[.2,60.6,"game"],[11.8,60.2,"tteok"],[23.4,60.6,"mandu"],[33.8,60.,"nood"]]: board_sign(turn(PI+.25*sin(q[0]),q3(q[0],0,q[1])),q[2])
 	for q in [[-25.2,60.7,.3,"e85a5a"],[-24.5,60.8,.25,"4a90d8"],[14.2,60.7,.3,"3fae86"],[43.6,20.,1.8,"f0b83a"]]: bike(turn(q[2],q3(q[0],0,q[1])),q[3])
 	for q in [[-45.8,53.6,-4.2,53.6,26],[4.2,53.6,45.8,53.6,26],[-45.8,44.3,-27,44.3,12],[27,44.3,45.8,44.3,12],[-45.9,69.9,45.9,69.9,40]]: weeds(q3(q[0],0,q[1]),q3(q[2],0,q[3]),q[4],int(q[0]))
 	finish()
@@ -493,6 +552,7 @@ func _init():
 	upper()
 	sky_road()
 	garden()
+	memory()
 	far()
 	var m=thin.node()
 	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

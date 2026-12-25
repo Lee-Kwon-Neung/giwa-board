@@ -73,7 +73,7 @@ func play():
 	var r=game.rider
 	var sp=r.v.length()
 	# 집중선
-	var f=maxf(clampf((sp-13.)/14.,0.,1.),clampf(game.fight.evo*2.,0.,1.))
+	var f=maxf(clampf((sp-13.)/14.,0.,1.),clampf((game.fight.evo+game.fight.fin)*2.,0.,1.))
 	pops()
 	if f>.02:
 		var c=size*.5
@@ -97,7 +97,8 @@ func play():
 	txt(BIG,Vector2(size.x*.5,40*u),"%d"%game.score,30,PAPER,9)
 	partner()
 	# 이어지는 묘기
-	if game.combo.size()+game.base>0:
+	if game.fight.fin>0.: pass
+	elif game.combo.size()+game.base>0:
 		var y=size.y*(.8 if size.x>size.y else .66)
 		var s=" + ".join(game.combo.slice(-3))
 		txt(BIG,Vector2(size.x*.5,y),s,20,PAPER,8)
@@ -109,17 +110,39 @@ func play():
 		var w=game.words[i]
 		var k=w[1]
 		var big=(1.+.7*exp(-k*16.))*w[3]*minf(1.,(.85-k)*7.)
-		draw_set_transform(Vector2(size.x*(.5+(.17 if i%2 else -.17)),size.y*(.34-i*.03)),w[4]-.08,Vector2.ONE*big)
+		draw_set_transform(Vector2(size.x*(.5+(.17 if i%2 else -.17)),size.y*(.38-i*.03)),w[4]-.08,Vector2.ONE*big)
 		txt(BRUSH,Vector2(4*u,5*u),w[0],72,INK,16)
 		txt(BRUSH,Vector2.ZERO,w[0],72,Color(w[2]),12)
 	draw_set_transform(Vector2.ZERO)
 	if game.note_t>0.:
 		var a=clampf(game.note_t*3.,0.,1.)
-		var ny=size.y*.26 if size.y>size.x else size.y*.2+22*u
-		var w=BIG.get_string_size(game.note,0,-1,int(19*u)).x
-		brush_bar(Vector2(size.x*.5-w*.5-6*u,ny),Vector2(size.x*.5+w*.5+6*u,ny),38*u,Color(INK,.86*a))
-		txt(BIG,Vector2(size.x*.5,ny+7*u),game.note,19,Color(PAPER,a))
+		var ny=size.y*.26 if size.y>size.x else (size.y*.2+22*u if game.fight.boss!=null else 96*u)
+		if game.fight.fin<=0. and game.fight.evo<=0.: sms(ny,a)
 	buttons(r)
+
+func plate(r_,round_,col):
+	var b=StyleBoxFlat.new()
+	b.bg_color=col
+	b.set_corner_radius_all(int(round_))
+	draw_style_box(b,r_)
+
+func sms(ny,a):
+	# 알림은 그 시절 접는 전화에 온 문자처럼
+	var w=maxf(150*u,BIG.get_string_size(game.note,0,-1,int(17*u)).x)
+	var drop=(1.-minf(1.,(2.6-game.note_t)*7.))*-26*u+sin(game.t*60.)*2.5*u*float(game.note_t>2.25)
+	var o=Vector2(size.x*.5-w*.5-16*u,ny-32*u+drop)
+	plate(Rect2(o-Vector2(4,4)*u,Vector2(w+40*u,66*u)),14*u,Color(INK,a))
+	plate(Rect2(o,Vector2(w+32*u,58*u)),11*u,Color(Color("e8e6f0"),a))
+	plate(Rect2(o+Vector2(6,6)*u,Vector2(w+20*u,46*u)),4*u,Color(Color("b9dc9a"),a))
+	var ink=Color(Color("24402c"),a)
+	# 안테나, 편지, 건전지
+	for i in 4: draw_rect(Rect2(o+Vector2(12+i*4,18-i*2.5)*u,Vector2(2.6,2.+i*2.5)*u),ink)
+	draw_rect(Rect2(o+Vector2(33,11)*u,Vector2(13,9)*u),ink,false,1.4*u)
+	draw_polyline(PackedVector2Array([o+Vector2(33,11)*u,o+Vector2(39.5,16)*u,o+Vector2(46,11)*u]),ink,1.4*u)
+	txt(BIG,o+Vector2(52,20)*u,"새 문자 1통",10,ink,0,false)
+	draw_rect(Rect2(o+Vector2(w/u+4,11)*u,Vector2(15,8)*u),ink,false,1.4*u)
+	for i in 3: draw_rect(Rect2(o+Vector2(w/u+6+i*4.2,13)*u,Vector2(3,4)*u),ink)
+	txt(BIG,Vector2(size.x*.5,o.y+43*u),game.note,17,ink)
 
 func partner():
 	# 파트너 이름과 진화 게이지, 대왕 체력
@@ -135,6 +158,16 @@ func partner():
 		var w=BIG.get_string_size(name_,0,-1,int(17*u)).x
 		txt(BIG,Vector2(38*u+w,y+27*u),"%d초"%ceili(F.power),15,CYAN if F.power>8. else RED,7,false)
 	elif full: txt(BIG,Vector2(38*u+BIG.get_string_size(name_,0,-1,int(17*u)).x,y+27*u),"진화 가능!",15,c,7,false)
+	# 필살기 게이지: 둘이 함께 채운다.
+	var yu=y+48*u
+	var hot=F.ult>=100.
+	brush_bar(Vector2(28*u,yu),Vector2(158*u,yu),17*u,INK)
+	for i in 5:
+		var k=clampf(F.ult/20.-i,0.,1.)
+		if k>0.: draw_colored_polygon(PackedVector2Array([Vector2((33+i*24.6)*u,yu+5*u),Vector2((37+i*24.6)*u,yu-5*u),Vector2((37+i*24.6+18*k)*u,yu-5*u),Vector2((33+i*24.6+18*k)*u,yu+5*u)]),(Color.WHITE if hot and fmod(game.t*8.+i*.4,2.)<1. else RED))
+	var todo=F.duty()
+	if not seen_touch: txt(BIG,Vector2(30*u,yu+27*u),"K  "+todo,16,GOLD if todo in ["필살!","진화!"] else PAPER,7,false)
+	elif hot: txt(BIG,Vector2(30*u,yu+27*u),"필살기 준비!",15,GOLD,7,false)
 	if F.hits>1: txt(BIG,Vector2(size.x-70*u,size.y*.3),"%d연타!"%F.hits,24+minf(F.hits,12),GOLD,9)
 	if F.boss!=null:
 		var w=minf(size.x*.62,420*u)
@@ -144,6 +177,16 @@ func partner():
 		brush_bar(a+Vector2(3*u,0),a+Vector2(3*u+(w-6*u)*clampf(F.boss.hp/F.HP.boss,0.,1.)+1.,0),13*u,RED)
 		txt(BIG,a+Vector2(w*.5,-12*u),"먹통대왕",18,PAPER,8)
 	# 진화 장면
+	if F.fin>0.:
+		var k=clampf(minf(F.fin*4.,(F.FIN-F.fin)*6.),0.,1.)
+		draw_rect(Rect2(0,0,size.x,size.y*.12*k),INK)
+		draw_rect(Rect2(0,size.y*(1.-.12*k),size.x,size.y*.12*k+1),INK)
+		var q=1.-F.fin/F.FIN
+		if q>.68:
+			draw_set_transform(Vector2(size.x*.5,size.y*.76),-.06,Vector2.ONE*(1.+maxf(0.,.78-q)*9.))
+			txt(BIG,Vector2(3*u,4*u),"번개동 합체 필살!",44,RED,14)
+			txt(BIG,Vector2.ZERO,"번개동 합체 필살!",44,Color.WHITE,10)
+			draw_set_transform(Vector2.ZERO)
 	if F.evo>0.:
 		var k=clampf(minf(F.evo*4.,(F.EVO-F.evo)*6.),0.,1.)
 		var h=size.y*.11*k
@@ -159,7 +202,7 @@ func partner():
 func cutin():
 	var F=game.fight
 	if F.cut<=0.: return
-	var full=1.0 if F.cut_who==0 and F.evo>0. else .55
+	var full=1.0 if F.cut_who==0 and (F.evo>0. or F.fin>0.) else .55
 	var k=1.-F.cut/full
 	var open_=smoothstep(0.,.14,k)*(1.-smoothstep(.84,1.,k))
 	var small=F.cut_who>0
@@ -235,15 +278,15 @@ func buttons(r):
 		var q=s[k][1]*(.92 if on else 1.)
 		draw_circle(s[k][0]+Vector2(0,3*u),q+3*u,Color(INK,.5))
 		draw_circle(s[k][0],q+3*u,INK)
-		draw_circle(s[k][0],q,{"jump":RED,"trick":Color("2f8fe8"),"pal":Color("ffb02a") if game.fight.gauge>=100. and game.fight.stage<3 else Color("8a5fe8")}[k])
+		draw_circle(s[k][0],q,{"jump":RED,"trick":Color("2f8fe8"),"pal":Color("ffb02a") if game.fight.duty() in ["진화!","필살!"] else Color("8a5fe8")}[k])
 		var word="뛰기"
 		if k=="trick": word="묘기" if r.state!="ground" else "질주"
 		elif k=="pal":
-			word="진화!" if game.fight.gauge>=100. and game.fight.stage<3 else "공격"
+			word=game.fight.duty()
 			if game.fight.call_t>0. and word=="공격": draw_circle(s[k][0],q,Color(INK,.45))
-			if word=="진화!": draw_arc(s[k][0],q*(1.18+.08*sin(game.t*9.)),0,TAU,36,GOLD,4*u,true)
+			if word in ["진화!","필살!"]: draw_arc(s[k][0],q*(1.18+.08*sin(game.t*9.)),0,TAU,36,GOLD,4*u,true)
 		elif r.state=="air" and r.twice: word="도약"
-		txt(BIG,s[k][0]+Vector2(0,q*.2),word,q*.56/u,PAPER,5)
+		txt(BIG,s[k][0]+Vector2(0,q*.2),word,q*(.56 if word.length()<3 else .46)/u,PAPER,5)
 	var c=from if joy>=0 else Vector2(82*u,size.y-88*u)
 	draw_circle(c,50*u,Color(INK,.34))
 	draw_arc(c,50*u,0,TAU,40,Color(PAPER,.75),3*u,true)

@@ -15,14 +15,14 @@ var clip={}
 var next=0
 
 func _ready():
-	for n in ["jump","land","twice","flip","boost","pad","wisp","rail","no","push","zap","thunder","bam","evolve","ready","roar","hurt","dash","cure","clap","stage"]: clip[n]=load("res://sound/%s.wav"%n)
+	for n in ["jump","land","twice","flip","boost","pad","wisp","rail","no","push","zap","thunder","bam","evolve","ready","roar","hurt","dash","cure","clap","stage","cans","capsule","boing","splash","spin","crate","flap","skid","wall","charge","final","snack","sms"]: clip[n]=load("res://sound/%s.wav"%n)
 	for n in ["hero_go0","hero_go1","hero_evo","hero_hurt","hero_jump0","hero_jump1","hero_dash","hero_wow","pal1","pal2","pal3","cheer","die_boss"]: clip["v_"+n]=load("res://sound/v_%s.wav"%n)
 	for n in ["box","light","phone","kick","vend"]:
 		for q in ["cry_","die_"]: clip["v_"+q+n]=load("res://sound/v_%s%s.wav"%[q,n])
 	for i in 2:
 		mouth.append(AudioStreamPlayer.new())
 		add_child(mouth[i])
-	for n in ["roll","grind","wind","day","night","train"]:
+	for n in ["roll","grind","wind","day","night","train","rain"]:
 		var s=load("res://sound/%s.wav"%n).duplicate()
 		s.loop_mode=AudioStreamWAV.LOOP_FORWARD
 		s.loop_end=int(s.get_length()*s.mix_rate)
@@ -107,7 +107,7 @@ func hear(what,data):
 func run(dt):
 	var r=game.rider
 	var sp=r.v.length()
-	var want={"roll":clampf(sp/16.,0.,1.)*.55 if r.state=="ground" else 0.,"grind":.34 if r.state=="rail" else 0.,"wind":clampf((sp-10.)/16.,0.,1.)*.7,"day":.13*(game.when.x+.6*game.when.y),"night":.20*game.when.z,"train":.5*clampf(1.-Vector3(game.town.train.position.x,7.75,49).distance_to(r.pos)/52.,0.,1.) if game.town.train.visible else 0.}
+	var want={"rain":.42*game.rainy,"roll":clampf(sp/16.,0.,1.)*.55 if r.state=="ground" else 0.,"grind":.34 if r.state=="rail" else 0.,"wind":clampf((sp-10.)/16.,0.,1.)*.7,"day":.13*(game.when.x+.6*game.when.y),"night":.20*game.when.z,"train":.5*clampf(1.-Vector3(game.town.train.position.x,7.75,49).distance_to(r.pos)/52.,0.,1.) if game.town.train.visible else 0.}
 	for k in loops:
 		var a=loops[k]
 		a[1]=lerpf(a[1],want[k] if game.mode=="play" else 0.,1.-exp(-dt*14.))

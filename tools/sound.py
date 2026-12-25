@@ -86,6 +86,24 @@ def more():
     for k in np.arange(0,5,.52):
         for o in (0,.14): n=int(R*(k+o)); q=np.exp(-T(.16)*38)*bp(noise(.16),160,1400)*2.; tr[n:n+len(q)]+=q[:max(0,len(tr)-n)]
     x=loop(tr); sf.write(f'{OUT}/train.wav',(x/abs(x).max()*.8).astype(np.float32),R//1,subtype='PCM_16')
+    # 만지는 동네: 캔, 뽑기 캡슐, 방방, 물 튀김, 간판, 상자, 휘청, 필살기
+    tin=lambda f,d=.16: np.exp(-T(d)*34)*sum(np.sin(2*np.pi*f*m*T(d))*a for m,a in ((1,1),(2.7,.6),(4.1,.35)))
+    save('cans',verb(seq((0,boom(.2,160,70,18),1.2),*[(.06+i*.055+rng.uniform(0,.03),tin(rng.uniform(1300,2600)),.7*.9**i) for i in range(11)]),.4,.14),.75)
+    save('capsule',verb(seq((0,bp(crack(.1,40),600,2200),1.4),*[(.08+i*.07+rng.uniform(0,.02),tin(rng.uniform(700,1300),.10),.6*.88**i) for i in range(9)]),.4,.14),.7)
+    t=T(.75); save('boing',verb(np.exp(-t*5.5)*np.sin(2*np.pi*np.cumsum(170+330*(1-np.exp(-t*7))+55*np.sin(2*np.pi*15*t)*np.exp(-t*4))/R)+.5*np.exp(-t*24)*sweep(120,60,.75),.4,.12),.8)
+    save('splash',seq((0,bp(noise(.5),500,5200)*np.sin(np.pi*np.minimum(1,T(.5)/.5))**.5*np.exp(-T(.5)*7),1.4),*[(rng.uniform(.05,.35),np.exp(-T(.07)*40)*sweep(rng.uniform(600,1200),1700,.07),.3) for _ in range(9)]),.6)
+    save('spin',verb(seq(*[(i*.075,bp(crack(.06,60),900,4200),1.1*.86**i) for i in range(9)],(0,tin(620,.4),.5)),.4,.12),.65)
+    save('crate',verb(seq((0,boom(.3,190,60,14),1.),*[(i*.03,lp(crack(.12,38),2400),1.3*.8**i) for i in range(6)]),.4,.12),.8)
+    save('flap',seq(*[(i*.06,bp(crack(.09,34),250,1500),1.*.8**i) for i in range(6)]),.6)
+    save('skid',bp(noise(.4),1400,4800)*np.exp(-T(.4)*6)*(.6+.4*np.sign(np.sin(2*np.pi*46*T(.4)))),.6)
+    save('wall',np.tanh(3*verb(seq((0,crack(.04,60),1.2),(0,boom(.55,130,32,8),1.6),(.03,lp(crack(.5,9),1500),.9),*[(rng.uniform(.1,.5),lp(crack(.05,60),2600),.5) for _ in range(10)]),.6,.2)),.95)
+    t=T(1.1); save('charge',verb((sweep(110,880,1.1)+.5*sweep(165,1320,1.1)+.3*np.sign(sweep(55,440,1.1)))*np.minimum(1,t*1.5)*(.6+.4*np.sin(2*np.pi*(8+26*t)*t)),.3,.15),.7)
+    save('final',np.tanh(3.4*verb(seq((0,crack(.08,30),1.6),(0,boom(1.8,120,24,2.2),1.8),(.02,bp(crack(1.0,5),400,6000),1.1),(.10,lp(noise(1.8),300)*4*np.exp(-T(1.8)*2),.9)),1.6,.35)),.98)
+    save('snack',verb(seq((0,bell(1175,.2,14),.6),(.08,bell(1568,.2,14),.6),(.16,bell(2349,.45,8),.6)),.5,.2),.5)
+    save('sms',verb(seq(*[(i*.09,np.sign(np.sin(2*np.pi*f*T(.07)))*np.exp(-T(.07)*9)*.5,1) for i,f in enumerate((1319,1568,2093))]),.2,.08),.35)
+    rn=bp(noise(5.),900,7500)*.8+lp(noise(5.),500)*.8
+    for _ in range(260): q=np.exp(-T(.03)*150)*sweep(rng.uniform(1800,4200),900,.03); n=int(R*rng.uniform(0,4.9)); rn[n:n+len(q)]+=q*rng.uniform(.4,1.6)
+    x=lp(loop(rn,9000),8000)[::2]; sf.write(f'{OUT}/rain.wav',(x/abs(x).max()*.7).astype(np.float32),R//2,subtype='PCM_16')
     # 동네 소리: 낮(새, 먼 차 소리) 밤(풀벌레, 낮은 웅웅거림)
     t=T(9.); hum=lp(noise(9.),240)*1.3*(1+.3*np.sin(2*np.pi*t/4.5)); day=hum.copy(); r2=random.Random(9)
     for _ in range(13):

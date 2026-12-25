@@ -18,6 +18,10 @@ const EEK=["어머!","으악!","깜짝이야!","살살 가!","어이쿠!"]
 var game
 var all=[]
 var tick=0
+var friends={}       # 구해 준 이웃. 다음에 켜도 기억한다
+const SNACK=["쫀득이","별사탕","컵볶이","꽈배기","얼음 쭈쭈","달고나"]
+const THANK=["구해 줘서 고마워!","살았다! 고마워!","너 진짜 멋있다!"]
+const HELLO=["어, 너구나! 이거 먹어!","저번에 고마웠어! 받아!","우리 동네 영웅 왔다!","또 왔네! 간식 줄게!"]
 
 func setup(g):
 	game=g
@@ -26,6 +30,9 @@ func setup(g):
 		var path=game.town.walks[w]
 		var n=3 if w<3 else 2
 		for i in n: add(PEOPLE[(w*3+i*2+1)%PEOPLE.size()],{"path":path,"at":float(i)/n,"mode":"walk","speed":1.25+.18*((i*7+w)%3),"clip":["walk","formal","walk","carry"][(i+w)%3]})
+	if FileAccess.file_exists("user://friends.json"):
+		var q=JSON.parse_string(FileAccess.get_file_as_string("user://friends.json"))
+		if q is Array: for i in q: friends[int(i)]=true
 	for s in game.town.stands: add(PEOPLE[s[3]%PEOPLE.size()],{"mode":"stand","home":s[0],"yaw":s[1],"clip":s[2]})
 
 func add(look,d):
@@ -54,6 +61,25 @@ func say(d,list,col="fff6dc"):
 func react(d,n,t0=0.):
 	d.act=n
 	d.act_t=t0
+
+# 가까운 이웃이 고마워하고, 그 뒤로 나를 기억한다.
+func thank(o):
+	var best=-1
+	var d=15.
+	for i in all.size():
+		var q=(all[i].pos+all[i].off).distance_to(o)
+		if q<d and not friends.has(i):
+			d=q
+			best=i
+	if best<0: return
+	friends[best]=true
+	all[best].hello=30.
+	react(all[best],"yes")
+	say(all[best],THANK,"b8f0a0")
+	if friends.size() in [1,5,10,20,all.size()]: game.tell("친구가 된 이웃 %d명!"%friends.size())
+	if DisplayServer.get_name()=="headless": return
+	var f=FileAccess.open("user://friends.json",FileAccess.WRITE)
+	if f!=null: f.store_string(JSON.stringify(friends.keys()))
 
 func cheer():
 	if all.any(func(d): return d.o.visible and d.o.global_position.distance_to(game.rider.pos)<17.): game.audio.voice("cheer",-9.)
@@ -89,6 +115,14 @@ func run(dt):
 		d.o.visible=show
 		if not show: continue
 		d.o.body.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if far<16. else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# 나를 기억하는 이웃은 손을 흔들고 간식을 던져 준다.
+		if friends.has(i):
+			d.hello=d.get("hello",4.)-dt
+			if d.hello<=0. and game.mode=="play" and base.distance_to(p)<10. and d.act=="":
+				d.hello=38.
+				react(d,"throw")
+				say(d,HELLO,"ffe9a0")
+				game.props.snack(d.o.global_position+Vector3(0,1.4,0),SNACK[(i+tick)%SNACK.size()])
 		# 보드가 스치면 옆으로 비킨다.
 		var away=base+d.off-p
 		away.y*=.4

@@ -43,6 +43,11 @@ var push=0.                # 발로 미는 동작의 어디쯤인지 0~1
 var pushing=0.             # 지금 밀고 있는 정도
 var kicked=false
 var stun=0.
+var run_no=0               # 난간을 탈 때마다 자세를 바꾼다
+var flow=0.                # 묘기를 이을수록 붙는 속도
+var next_flip=false        # 도는 중에 누르면 이어서 돈다
+var combo_road=null        # 파트너가 깔아 준 번개 길
+const SKY=["네온 노선","번개 길"]
 signal did(what,data)
 
 # 몬스터에게 부딪혀 튕겨 난다.
@@ -92,6 +97,9 @@ func tick(dt):
 	squash=move_toward(squash,0.,dt*3.)
 	if spin>0.:
 		spin=maxf(0.,spin-dt*2.1)
+		if spin<=0. and next_flip:
+			next_flip=false
+			if state!="ground": flip()
 	match state:
 		"ground": ground(dt)
 		"air": air(dt)
@@ -138,7 +146,7 @@ func ground(dt):
 	g-=n*g.dot(n)
 	v+=g*dt*(.5 if steep else .85)
 	sp=v.length()
-	var cap=FAST if boost>0. else TOP
+	var cap=FAST if boost>0. else TOP+flow
 	lean=lerpf(lean,0.,1.-exp(-dt*6.))
 	if wish.length()>.1:
 		var d=(Quaternion(Vector3.UP,n)*wish if n.y>-.95 else wish)
@@ -310,6 +318,7 @@ func jump():
 func flip():
 	# 공중에서는 묘기, 땅에서는 질주
 	if state=="air" or state=="rail":
+		if spin>.05: next_flip=true
 		if spin<=0.05:
 			spin=1.
 			spins+=1
@@ -389,6 +398,12 @@ func land(h):
 	on_roof=h.collider==town.roofs
 	wall=0.
 	squash=clampf(hard/14.,.25,1.)
+	next_flip=false
+	if spin>.05:
+		# 덜 돈 채로 내려도 끊기지 않고 흘려 낸다.
+		spin=minf(spin,.25)
+		if v.length()>1.: v=v.normalized()*minf(v.length()+2.,FAST)
+		did.emit("trick",["흘려 착지",70])
 	did.emit("land",clampf(hard/16.,.1,1.))
 
 func nearest(r,p):
@@ -411,12 +426,12 @@ func spot(r,s):
 
 func catch():
 	for r in town.rails:
-		if v.y>=4.5 and r.kind!="네온 노선": continue
+		if v.y>=4.5 and not r.kind in SKY: continue
 		if not r.box.has_point(pos): continue
 		var q=nearest(r,pos+Vector3(0,.1,0))
-		if q[0]>(1.7 if r.kind=="네온 노선" else (1.15 if v.y<0. else .8)): continue
+		if q[0]>(1.7 if r.kind in SKY else (1.15 if v.y<0. else .8)): continue
 		var s=spot(r,q[1])
-		if s[0].y>pos.y+(1.6 if r.kind=="네온 노선" else .75): continue
+		if s[0].y>pos.y+(1.6 if r.kind in SKY else .75): continue
 		var flat=Vector3(v.x,0,v.z)
 		var along=v.dot(s[1])
 		# 처마와 턱은 나란히 갈 때만 탄다. 그래야 지붕에 그냥 내릴 수 있다.
@@ -435,6 +450,7 @@ func catch():
 		airtime=0.
 		squash=.5
 		told_wall=false
+		run_no+=1
 		did.emit("rail",r.kind)
 		return true
 	return false
@@ -446,7 +462,7 @@ func grind(dt):
 	if wish.length()>.1 and wish.dot(t)>.2: pace=minf(maxf(pace,15.),pace+8.*dt)
 	pace=clampf(pace,6.5,FAST)
 	if boost>0.: pace=maxf(pace,24.)
-	if line.kind=="네온 노선": pace=clampf(pace,16.,22.)
+	if line.kind in SKY: pace=clampf(pace,16.,22.)
 	where+=pace*dir*dt
 	v=t*pace
 	if want>0.:
@@ -469,6 +485,21 @@ func grind(dt):
 	s=spot(line,where)
 	pos=pos.lerp(s[0]+Vector3(0,.04,0),1.-exp(-dt*26.)) if pos.distance_to(s[0])>.3 else s[0]+Vector3(0,.04,0)
 	did.emit("grind",pace*dt)
+
+# 만들어진 길에 바로 올라탄다.
+func mount(r):
+	line=r
+	where=.4
+	dir=1.
+	pace=maxf(16.,v.length())
+	state="rail"
+	n=Vector3.UP
+	twice=true
+	wall=0.
+	airtime=0.
+	squash=.4
+	run_no+=1
+	did.emit("rail",r.kind)
 
 func pad(force):
 	state="air"

@@ -8,6 +8,7 @@ uniform vec4 tint = vec4(1.0, 1.0, 1.0, 0.0); // a만큼 이 색으로
 uniform float cell = 0.0;           // 표정 칸 더하기
 uniform sampler2D faces : filter_linear_mipmap;
 uniform float iris = 0.0;           // 1이면 작은 눈동자
+uniform vec2 turn = vec2(0.0);      // 카메라가 보는 각도에 맞춰 얼굴을 당긴다
 uniform vec2 gaze = vec2(0.0);      // 눈동자가 보는 쪽 -1~1
 uniform vec4 rim = vec4(0.0);       // 둘레에 비치는 네온: 색과 세기
 uniform vec3 rim_at = vec3(0.0);
@@ -16,6 +17,9 @@ uniform float lamp = 1.0;           // 동네 불빛: 낮 0, 밤 1
 uniform vec3 sky_lo = vec3(0.95,0.48,0.72);
 uniform vec3 sky_hi = vec3(0.20,0.24,0.60);
 uniform float wet = 1.0;            // 느린 기기에서는 0
+uniform float blank = 0.0;          // 마지막 한 방에 배경을 비운다
+uniform float rain = 0.0;
+uniform float snow = 0.0;
 uniform float clean = 0.0;          // 1이면 원래 물건만 남긴다
 uniform vec4 spark[3];              // 번쩍이는 빛: 자리와 세기
 uniform vec4 spark_c[3];
@@ -62,7 +66,7 @@ void fragment(){
 	} else if(k == 15){ vec4 t = texture(atlas, u); c = t.rgb; glow = t.rgb*0.82*lamp; px = 0.02;
 	} else if(k == 17){ // 얼굴: 살색 위에 표정
 		if(UV2.y > 0.12 && u.x > 0.02 && u.x < 0.98 && u.y > 0.02 && u.y < 0.98){ float i = UV2.x+cell; if(cell < 0.5 && UV2.x > 3.5){ i += step(0.965, fract(TIME*0.27+UV2.x*0.37)); } vec4 t = texture(atlas, (vec2(mod(i, 8.0), floor(i/8.0))+u)*256.0/vec2(2048.0,1536.0)); c = mix(c, t.rgb, t.a); glow = t.rgb*t.a*0.12; } crease = false;
-	} else if(k == 18){ // 살아 있는 얼굴: 표정 칸, 흰자 안의 눈동자
+	} else if(k == 18){ u = vec2(u.x-turn.x*0.060*(1.0-abs(u.x-0.5)), u.y-turn.y*0.030); // 살아 있는 얼굴: 표정 칸, 흰자 안의 눈동자
 		if(UV2.y > 0.10 && u.x > 0.01 && u.x < 0.99 && u.y > 0.01 && u.y < 0.99){
 			bool big = UV2.x < 99.0; float b = big ? 0.0 : floor(UV2.x-99.5); float i = b+cell; float ii = big ? 10.0+iris : 12.0+floor(b/4.0); float n = big ? 4.0 : 8.0; vec2 o = big ? vec2(0.0) : vec2(0.0, 0.75);
 			vec4 t = texture(faces, o+(vec2(mod(i, n), floor(i/n))+u)/n); vec2 g = u-gaze*vec2(0.030, 0.026); vec4 e = texture(faces, o+(vec2(mod(ii, n), floor(ii/n))+clamp(g, 0.01, 0.99))/n);
@@ -78,15 +82,16 @@ void fragment(){
 	if(crease && k != 7){ vec2 e = min(UV2, 1.0-UV2); vec2 w2 = fwidth(UV2)+1e-6; line = max(line, max(1.0-smoothstep(0.7,1.5,e.x/w2.x), 1.0-smoothstep(0.7,1.5,e.y/w2.y))*0.8*step(0.0001, e.x+e.y)*clamp(0.12/px,0.0,1.0)); }
 	vec3 wn = normalize((INV_VIEW_MATRIX*vec4(NORMAL,0.0)).xyz); line = clamp(line, 0.0, 1.0);
 	if((k == 4 || k == 13) && wet > 0.5 && wn.y > 0.97){ // 비 온 뒤: 젖은 바닥과 하늘이 비친 물웅덩이
-		float p = noise(wp.xz*0.16+3.0)*0.62+noise(wp.xz*0.47)*0.38; float m = step(0.54, p); vec3 r = reflect(-normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz), vec3(0,1,0)); float rip = 0.02*sin(wp.x*7.0+TIME*1.3)*sin(wp.z*9.0-TIME);
+		float p = noise(wp.xz*0.16+3.0)*0.62+noise(wp.xz*0.47)*0.38; float m = step(0.54-0.05*rain, p); vec3 r = reflect(-normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz), vec3(0,1,0)); float rip = (0.02+0.07*rain)*sin(wp.x*7.0+TIME*1.3)*sin(wp.z*9.0-TIME);
 		vec3 s = mix(sky_lo, sky_hi, smoothstep(0.02,0.62,r.y+rip)); s = mix(s, vec3(2.6,2.4,1.9), step(0.9950,dot(r, normalize(vec3(0.20,0.36+rip*2.0,-0.90))))*lamp*step(0.05, sin(wp.z*5.0+sin(wp.x*1.7)*1.2+TIME*0.8)));
-		c *= 0.80; line *= 1.0-m*0.85; float f = 0.45+0.5*pow(1.0-max(0.0,r.y), 2.0); c = mix(c, c*0.35, m); glow += s*m*f*0.62; glow += vec3(0.75,0.85,1.0)*0.28*step(0.528, p)*(1.0-m);
+		c *= 0.80; line *= 1.0-m*0.85; float f = 0.45+0.5*pow(1.0-max(0.0,r.y), 2.0); c = mix(c, c*0.35, m); glow += s*m*f*0.62; glow += vec3(0.75,0.85,1.0)*0.28*step(0.528-0.05*rain, p)*(1.0-m); if(rain > 0.02){ vec2 q = wp.xz*1.7; vec2 i = floor(q); float h = hash(i); float a = fract(TIME*1.6+h*7.0); float l = length(fract(q)-0.5-0.25*vec2(sin(h*40.0),cos(h*40.0))); glow += vec3(0.8,0.9,1.0)*0.26*step(abs(l-a*0.24), 0.018+fw.x*0.6)*(1.0-a)*rain*clamp(0.06/px,0.0,1.0); }
 	}
+	if(snow > 0.01 && (scene || k == 0) && k != 19 && wn.y > 0.45){ float q = noise(wp.xz*0.55+7.0)*0.6+noise(wp.xz*2.3)*0.4; float lim = k == 4 ? 0.62 : 1.05; float m = step(q, snow*lim); c = mix(c, mix(vec3(0.90,0.94,1.0), vec3(0.50,0.60,0.86), lamp)-vec3(0.10,0.07,0.0)*step(q, snow*lim-0.35)*0.4, m); line *= 1.0-m*0.8; glow *= 1.0-m*0.6; }
 	c = mix(c, scene ? c*vec3(0.40,0.36,0.46) : vec3(0.13, 0.07, 0.10), line); vec3 burst = vec3(0.0);
 	for(int i = 0; i < 3; i++){ if(spark[i].w > 0.01){ vec3 d = spark[i].xyz-wp; float l = length(d); burst += spark_c[i].rgb*smoothstep(0.42, 0.50, (1.0-l/spark[i].w)*(0.55+0.45*max(0.0, dot(wn, d/max(l,0.01)))))*0.55; } }
 	if(rim.a > 0.0){ vec3 vn = normalize(NORMAL); float f = 1.0-max(0.0, dot(vn, VIEW)); vec3 d = normalize(rim_at-wp); burst += rim.rgb*rim.a*step(0.56, f)*step(0.10, dot(wn, d)); c = mix(c, c*(rim.rgb*0.6+0.7), 0.25*rim.a*step(0.25, dot(wn, d))); }
 	c = mix(c, tint.rgb, tint.a);
-	ALBEDO = k == 9 ? vec3(0.0) : c*(1.0-dim)*(1.0-tint.a); glow = mix(glow, tint.rgb, tint.a); EMISSION = glow*(1.0-line)*(1.0-dim)+(c*0.7+0.3)*burst+vec3(flash); ROUGHNESS = 1.0;
+	ALBEDO = k == 9 ? vec3(0.0) : c*(1.0-dim)*(1.0-tint.a); glow = mix(glow, tint.rgb, tint.a); EMISSION = glow*(1.0-line)*(1.0-dim)+(c*0.7+0.3)*burst+vec3(flash); ROUGHNESS = 1.0; if(blank > 0.5){ ALBEDO = vec3(0.0); EMISSION = vec3(1.0); }
 }
 void light(){ // 얼굴에는 머리카락 그림자가 얼룩지지 않게 한다
 	float a = abs(kind-17.5) < 0.8 ? max(ATTENUATION, 0.75) : ATTENUATION; float d = dot(NORMAL, LIGHT)+(abs(kind-17.5) < 0.8 ? 0.45 : 0.0); float s = smoothstep(0.02, 0.06, d)*smoothstep(0.40, 0.52, a);

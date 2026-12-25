@@ -72,6 +72,7 @@ func run():
 	a.press_trick()
 	a.press_jump()
 	adv(1.6)
+	adv(3.,func(): return r.state=="ground")
 	a.press_trick()
 	adv(.3)
 	ok("뛰기, 도약, 묘기, 질주",seen.has("jump") and seen.has("twice") and seen.has("flip") and seen.has("boost"))
@@ -163,6 +164,108 @@ func run():
 		var h=r.ray(o,o-Vector3(0,4.4,0))
 		if not near and h==null: far.append([i,o])
 	ok("도깨비불 %d개가 모두 닿는 자리 %s"%[a.town.wisps.size(),far],far.is_empty())
+	# 0.6: 합체 묘기, 만지는 동네, 부딪히는 몬스터, 필살기, 기억하는 이웃, 방방, 날씨
+	F.clear()
+	F.spawn_t=1e9
+	F.gauge=0.
+	F.ult=0.
+	F.road_t=0.
+	F.toss_t=0.
+	F.call_t=0.
+	put(Vector3(2,.2,34),Vector3(0,0,-9),0.)
+	adv(.3)
+	a.press_pal()
+	ok("번개 길에 바로 올라탄다",r.state=="rail" and r.line.kind=="번개 길")
+	var n0=a.town.rails.size()
+	ok("번개 길 끝까지 타고 내린다",adv(8.,func(): return r.state!="rail"))
+	adv(8.)
+	ok("번개 길은 저절로 사라진다",a.town.rails.size()==n0-1 and F.road==null)
+	for z in [[Vector3(20,12.2,-50),0.],[Vector3(-30,.2,40),1.2],[Vector3(40,.2,56),2.],[Vector3(-20,1.8,-8),-1.],[Vector3(0,12.2,-60),3.]]:
+		F.road_t=0.
+		F.call_t=0.
+		var dv=Vector3(-sin(z[1]),0,-cos(z[1]))
+		put(z[0],dv*9.,z[1])
+		F.lay_road()
+		var through=0
+		for i in 24: if r.ray(F.road.rail.pts[i],F.road.rail.pts[i+1])!=null: through+=1
+		ok("번개 길이 벽을 뚫지 않는다 %s (%d)"%[z[0],through],through<=2)
+		adv(4.)
+	put(Vector3(2,3,30),Vector3(0,0,-5),0.)
+	F.toss_t=0.
+	F.call_t=0.
+	F.command()
+	ok("파트너가 던져 올린다",r.v.y>12.)
+	put(Vector3(36.8,2.5,26.5),Vector3(0,-1,0),0.,Vector2.ZERO)
+	var top=[0.]
+	adv(2.5,func():
+		top[0]=maxf(top[0],r.pos.y)
+		return false)
+	ok("방방이 띄워 준다 %.1fm"%top[0],top[0]>5.)
+	var P=a.props
+	var touched={}
+	for q in P.list:
+		if touched.has(q.k): continue
+		q.cool=0.
+		put(q.p+Vector3(0,-.7 if q.k=="wash" else .2,1.2),Vector3(0,0,-8),0.)
+		r.state="air"
+		adv(.25)
+		if q.cool>0. or q.gone>0.: touched[q.k]=1
+	ok("동네 물건 일곱 가지가 반응한다 %s"%[touched.keys()],touched.size()==7)
+	adv(15.)
+	ok("부서진 상자는 돌아온다",P.list.all(func(q): return q.k!="crate" or q.gone<=0.))
+	var inside=[]
+	for q in P.list:
+		if q.k=="wash": continue
+		var h=r.ray(q.p+Vector3(0,1.6,0),q.p-Vector3(0,.6,0))
+		if h==null or absf(h.position.y-q.p.y)>.15: inside.append([q.k,q.p])
+	ok("물건이 모두 땅 위에 있다 %s"%[inside],inside.is_empty())
+	F.clear()
+	F.spawn_t=1e9
+	put(Vector3(12,.2,52),Vector3.ZERO,0.,Vector2.ZERO)
+	F.wait=99.
+	var w1=F.wake("kick",Vector3(12,0,56))
+	adv(.9)
+	w1.p=Vector3(12,0,57.5)
+	F.strike(w1,50.,Vector3(0,0,1),true)
+	ok("날아간 몬스터가 벽에 박힌다",adv(1.5,func(): return w1.get("pin",0.)>0.))
+	F.clear()
+	F.spawn_t=1e9
+	put(Vector3(12,.2,34),Vector3.ZERO,0.,Vector2.ZERO)
+	F.wait=99.
+	w1=F.wake("box",Vector3(12,0,26))
+	var w2=F.wake("kick",Vector3(12,0,22))
+	adv(.9)
+	w1.p=Vector3(12,0,26)
+	w2.p=Vector3(12,0,23.5)
+	F.wait=99.
+	var hp=w2.hp
+	F.strike(w1,50.,Vector3(0,0,-1),true)
+	ok("날아가며 다른 몬스터를 쓰러뜨린다",adv(1.,func(): return w2.hp<hp))
+	F.clear()
+	F.spawn_t=1e9
+	F.wake("vend",Vector3(12,0,24))
+	F.wake("kick",Vector3(9,0,24))
+	put(Vector3(12,.2,34),Vector3.ZERO,0.,Vector2.ZERO)
+	adv(.9)
+	F.ult=100.
+	F.gauge=0.
+	k=F.kills
+	a.press_pal()
+	ok("필살기로 한꺼번에 물리친다",F.fin>0. and adv(5.,func(): return F.fin<=0.) and F.kills>=k+2)
+	ok("흑백 번쩍임이 끝나면 돌아온다",a.mono<=0. and not a.blank and a.dome.visible)
+	ok("구해 준 이웃을 기억한다 %d명"%a.crowd.friends.size(),a.crowd.friends.size()>0)
+	for d in a.crowd.all: d.hello=0.
+	var gift=false
+	for i in a.crowd.friends.keys():
+		put(a.crowd.all[i].pos+Vector3(1.5,.4,1.5),Vector3.ZERO,0.,Vector2.ZERO)
+		gift=gift or adv(1.2,func(): return P.gifts.size()>0)
+	ok("이웃이 간식을 던져 준다",gift)
+	for z in [[50.,"벚꽃"],[140.,"소나기"],[240.,"첫눈"],[100.,""]]:
+		a.clock=z[0]
+		adv(.1)
+		ok("날씨 %s"%z[1],a.weather==z[1])
+	F.clear()
+	F.spawn_t=1.
 	# 아무렇게나 3분
 	var g=RandomNumberGenerator.new()
 	g.seed=5

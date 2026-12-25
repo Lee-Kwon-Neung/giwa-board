@@ -4,7 +4,7 @@ const Town=preload("res://town.gd")
 const Rider=preload("res://rider.gd")
 const Hero=preload("res://hero.gd")
 const Kit=preload("res://kit.gd")
-const VERSION="v0.5"
+const VERSION="v0.6"
 var town
 var rider
 var hero
@@ -50,6 +50,15 @@ var smear=0.      # 훅 나갈 때 몸이 늘어나는 정도
 var kick=0.       # 카메라가 훅 당겨지는 정도
 var pace_now=1.
 var pops=[]       # 화면에 붙는 숫자와 말풍선 [자리, 글, 나이, 색, 크기, 말풍선인지]
+var mono=0.       # 마지막 한 방: 배경이 사라지고 흑백으로 번쩍
+var push_cam=Vector3.ZERO # 때린 쪽으로 밀리는 화면
+var props
+var sky=null      # 비, 벚꽃, 눈
+var rainy=0.
+var snowy=0.
+var weather=""
+var wade=0.
+var tint=Vector3.ONE  # 장소마다 다른 색
 var auto=null     # 시험용: 정해 둔 입력
 
 func _ready():
@@ -100,6 +109,10 @@ func _ready():
 	fight=load("res://fight.gd").new()
 	add_child(fight)
 	fight.setup(self)
+	props=load("res://props.gd").new()
+	add_child(props)
+	props.setup(self)
+	make_sky()
 	crowd=load("res://crowd.gd").new()
 	add_child(crowd)
 	crowd.setup(self)
@@ -144,6 +157,28 @@ func reset():
 	yaw=0.
 	pitch=.2
 	trail.clear()
+
+func make_sky():
+	sky=MultiMeshInstance3D.new()
+	var m=MultiMesh.new()
+	m.transform_format=MultiMesh.TRANSFORM_3D
+	m.use_custom_data=true
+	var q=QuadMesh.new()
+	q.size=Vector2(2,2)
+	m.mesh=q
+	m.instance_count=420
+	var g=RandomNumberGenerator.new()
+	g.seed=7
+	for i in 420:
+		m.set_instance_transform(i,Transform3D.IDENTITY)
+		m.set_instance_custom_data(i,Color(g.randf(),g.randf(),g.randf(),g.randf()))
+	sky.multimesh=m
+	sky.material_override=ShaderMaterial.new()
+	sky.material_override.shader=load("res://weather.gdshader")
+	sky.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sky.custom_aabb=AABB(Vector3(-500,-100,-500),Vector3(1000,400,1000))
+	sky.visible=false
+	add_child(sky)
 
 func make_fires():
 	var k=Kit.new()
@@ -243,6 +278,8 @@ func near_miss():
 	base+=40
 	rest=0.
 	rider.spirit=minf(100.,rider.spirit+5.)
+	hero.dodge=1.
+	hero.dodge_side*=-1.
 
 func shout(s,col="ffe08a",big=1.): words.append([s,0.,col,big,randf_range(-.12,.12)])
 
@@ -279,6 +316,7 @@ func on_did(what,data):
 			kick=maxf(kick,.35)
 			shout(["촤아악!","끼이익!","스르륵!"][randi()%3],"9ff2ff")
 		"land":
+			if rider.on_wall(): hero.plant=.55
 			shake=maxf(shake,data*.7)
 			puff(rider.pos,int(3+data*10),Color("d8d0ea"),1.5+data*4.,.24)
 			hero.thump=clampf(data*1.3,.2,1.)
@@ -289,12 +327,21 @@ func on_did(what,data):
 					stop=maxf(stop,.045)
 					buzz(25)
 					shout("쿵!","fff3d6",1.2)
-					if not hero.act in ["hit"]: hero.play("land")
+					if randf()<.55 and rider.v.length()>5.:
+						# 넘어질 뻔했지만 버틴다.
+						hero.wob=.95
+						shout("휘청!","ffb04a",1.1)
+						audio.hit("skid",-8.)
+						combo.append("버티기")
+						base+=60
+					elif not hero.act in ["hit"]: hero.play("land")
 		"jump":
 			puff(rider.pos,4,Color("d8d0ea"),1.6,.18)
 			hero.pop=1.
 			fight.pal_hop=1.
-			if data: shout("탓!","fff3d6")
+			if data:
+				hero.plant=.3
+				shout("탓!","fff3d6")
 		"twice":
 			smear=.5
 			puff(rider.pos,14,Color("7fe8ff"),4.,.24)
@@ -326,6 +373,7 @@ func on_did(what,data):
 			if randf()<.6: puff(rider.pos,1,Color("7fe8ff") if randf()<.6 else Color("ffd257"),3.,.12,.35)
 
 func tell(s):
+	audio.hit("sms",-13.)
 	note=s
 	note_t=2.6
 
@@ -334,7 +382,7 @@ func start():
 	mode="play"
 	reset()
 	free_look=0.
-	tell("검은 신호 몬스터가 나타났다! 파트너와 함께 달리자")
+	tell("검은 신호 몬스터 등장! 파트너랑 달리자")
 	audio.begin()
 
 func keys():
@@ -348,6 +396,8 @@ func step(real):
 	# 때린 순간에는 거의 멈추고, 진화할 때는 느리게 흐른다.
 	stop=maxf(0.,stop-real)
 	slowmo=maxf(0.,slowmo-real)
+	mono=maxf(0.,mono-real)
+	push_cam=push_cam*exp(-real*9.)
 	pace_now=.06 if stop>0. else (.25 if slowmo>.25 else 1.-.75*slowmo/.25)
 	kick=move_toward(kick,0.,real*3.2)
 	var delta=real*pace_now
@@ -366,7 +416,10 @@ func step(real):
 	touch_things(delta)
 	place(delta)
 	hours(delta)
+	season(delta)
+	flash_look()
 	fight.run(delta)
+	props.run(delta)
 	crowd.run(delta)
 	trains(delta)
 	watch(real,delta)
@@ -376,6 +429,78 @@ func step(real):
 	audio.run(real)
 	speed_watch(real)
 	hud.queue_redraw()
+
+# 벚꽃, 소나기, 첫눈이 하루에 한 번씩 지나간다.
+func season(dt):
+	var p=fposmod(clock,300.)
+	var w=func(a,b): return smoothstep(a,a+6.,p)*(1.-smoothstep(b-6.,b,p))
+	var petal=w.call(24.,84.)
+	rainy=w.call(112.,166.)
+	snowy=w.call(204.,276.)
+	var now="벚꽃" if petal>.1 else ("소나기" if rainy>.1 else ("첫눈" if snowy>.1 else ""))
+	if now!=weather:
+		weather=now
+		if mode=="play" and now!="": tell({"벚꽃":"벚꽃이 날린다! 봄이다","소나기":"소나기다! 물웅덩이로 첨벙!","첫눈":"첫눈이다! 소원 빌어!"}[now])
+	sky.visible=weather!="" and mono<=0.
+	var m=sky.material_override
+	m.set_shader_parameter("now",Vector3(rainy,petal*.9 if rainy<=0. else 0.,snowy))
+	m.set_shader_parameter("eye",cam_at)
+	Kit.CEL.set_shader_parameter("rain",rainy)
+	Kit.CEL.set_shader_parameter("snow",smoothstep(212.,240.,p)*(1.-smoothstep(276.,296.,p)))
+	air.ambient_light_energy*=1.-.16*rainy
+	sun.light_energy*=1.-.45*rainy
+	# 장소마다 다른 색: 시장은 주황, 옥상은 파랑, 고가 밑은 보라
+	var o=rider.pos
+	var goal=Vector3.ONE
+	if absf(o.z-49.)<5. and o.y<6.: goal=Vector3(.95,.82,1.20)
+	elif o.y>4. and (rider.on_roof or rider.state=="rail" and o.y>7.) and o.y-ground_y>2.6: goal=Vector3(.82,.98,1.22)
+	elif o.z>52. or o.z<-40. and absf(o.x)<30.: goal=Vector3(1.18,1.00,.78)
+	tint=tint.lerp(goal,1.-exp(-dt*2.2))
+	film.material.set_shader_parameter("place",tint)
+	var q=Vector3.ONE.lerp(tint,.55 if fine else .9)
+	var c=air.ambient_light_color
+	air.ambient_light_color=Color(c.r*q.x,c.g*q.y,c.b*q.z)
+	# 물웅덩이를 지나면 물이 튄다.
+	wade-=dt
+	if mode=="play" and rider.state=="ground" and rider.n.y>.97 and not rider.on_roof and rider.v.length()>4. and puddle(o):
+		if wade<=-.25: audio.hit("splash",-9.,randf_range(.9,1.15))
+		if wade<=0.:
+			wade=.05
+			var side=rider.ahead.cross(Vector3.UP)
+			for i in [-1.,1.,0.]:
+				fling(o+side*i*.25,(side*i*1.6+Vector3.UP*randf_range(1.3,2.4)-rider.ahead*.5)*minf(2.6,rider.v.length()*.14),.42,randf_range(.12,.24),Color("dff4ff") if i else Color("a8dcf4"),2,3)
+
+var ground_y=0.
+func rnd2(x,y):
+	x=fposmod(x*.1031,1.)
+	y=fposmod(y*.1030,1.)
+	var d=x*(y+33.33)+y*(x+33.33)
+	x+=d
+	y+=d
+	return fposmod((x+y)*x*7.13+y,1.)
+func noise2(x,y):
+	var i=floorf(x)
+	var j=floorf(y)
+	var f=x-i
+	var g=y-j
+	f=f*f*(3.-2.*f)
+	g=g*g*(3.-2.*g)
+	return lerpf(lerpf(rnd2(i,j),rnd2(i+1.,j),f),lerpf(rnd2(i,j+1.),rnd2(i+1.,j+1.),f),g)
+func puddle(o): return noise2(o.x*.16+3.,o.z*.16+3.)*.62+noise2(o.x*.47,o.z*.47)*.38>.54-.05*rainy
+
+# 마지막 한 방: 배경은 하얗게 비우고 인물만 먹으로 남긴다.
+var blank=false
+func flash_look():
+	var on=mono>0.
+	film.visible=fine or on
+	film.material.set_shader_parameter("mono",(1. if mono>.085 else 2.) if on else 0.)
+	if on:
+		air.background_color=Color.WHITE
+		air.fog_light_color=Color.WHITE
+	if on!=blank:
+		blank=on
+		Kit.CEL.set_shader_parameter("blank",1. if on else 0.)
+		dome.visible=not on
 
 # 낮, 노을, 밤이 천천히 돈다. 한 바퀴 5분.
 var air
@@ -423,7 +548,7 @@ func speed_watch(delta):
 		fine=false
 		sun.shadow_enabled=false
 		town.puddles.visible=false
-		film.visible=false
+		sky.multimesh.visible_instance_count=170
 		Kit.CEL.set_shader_parameter("wet",0.)
 		get_viewport().msaa_3d=Viewport.MSAA_DISABLED
 		if get_window().size.x*get_window().size.y>1.2e6: get_viewport().scaling_3d_scale=.75
@@ -431,6 +556,16 @@ func speed_watch(delta):
 func touch_things(delta):
 	pad_t-=delta
 	var p=rider.pos
+	if rider.state=="ground" and not rider.on_roof: ground_y=p.y
+	rider.flow=move_toward(rider.flow,minf(4.5,combo.size()*.6),delta*3.)
+	for q in town.bounce:
+		if pad_t<=0. and rider.state!="rail" and absf(p.y-q[0].y)<.5 and Vector2(p.x-q[0].x,p.z-q[0].z).length()<q[1]:
+			pad_t=.5
+			rider.pad(17.5)
+			audio.hit("boing",-3.,randf_range(.9,1.1))
+			combo.append("방방")
+			base+=80
+			rest=0.
 	for q in town.pads:
 		if pad_t<=0. and rider.state!="rail" and p.distance_squared_to(q[0])<1.7:
 			pad_t=.6
@@ -464,6 +599,7 @@ func place(delta):
 	# 초당 24장으로 그린다. 자리는 부드럽게 이어진다.
 	beat+=delta
 	if beat>=1./24. or mode=="title" and beat>=1./12.:
+		hero.view_at=cam_at
 		hero.pose(beat,rider)
 		beat=0.
 	smear=maxf(0.,smear-delta*5.)
@@ -548,6 +684,22 @@ func watch(real,delta):
 		var at_=from.lerp(o2+Vector3(sin(a),.12,cos(a))*[0.,3.,4.4,7.2][fight.stage]*(1.35 if hud.size.y>hud.size.x else 1.)*(1.15-.3*smoothstep(.2,.9,1.-fight.evo/fight.EVO)),q)
 		cam.look_at_from_position(at_,(cam_target+Vector3(0,.15,0)).lerp(o2,q))
 		from=at_
+	if fight.fin>0.:
+		# 필살기: 앞에서 당겨 잡고, 둘레를 돌다가, 한 방에 뒤로 물러난다.
+		var f=1.-fight.fin/fight.FIN
+		var o3=rider.pos+Vector3(0,1.25,0)
+		var a=yaw+PI-.55+f*2.4 if f<.62 else yaw+.25
+		var d=(lerpf(2.4,4.2,smoothstep(.1,.6,f)) if f<.62 else lerpf(5.,8.5,smoothstep(.62,.8,f)))*(1.25 if port else 1.)
+		var y=lerpf(-.35,.5,smoothstep(0.,.6,f)) if f<.62 else 2.2
+		var at_=o3+Vector3(sin(a)*d,y,cos(a)*d)
+		var block=rider.ray(o3,at_)
+		if block!=null: at_=block.position+(o3-at_).normalized()*.3
+		var back=smoothstep(.90,1.,f)
+		from=at_.lerp(from,back)
+		cam.look_at_from_position(from,(o3-Vector3(sin(yaw),0,cos(yaw))*(0. if f<.62 else 2.)).lerp(cam_target+Vector3(0,.15,0),back))
+	if push_cam.length()>.01:
+		from+=push_cam
+		cam.position=from
 	cam.rotate_object_local(Vector3.FORWARD,rider.lean*.05)
 	cam.fov=clampf(cam.fov+kick*real*46.,30.,112.)
 	if shake>0.:

@@ -21,7 +21,7 @@ var act_w=0.
 var facing=0.     # 0이면 옆, 1이면 앞을 본다
 var hands=[Vector3.ZERO,Vector3.ZERO]
 var roll_w=0.
-const LOOK={"skin":"ffc79c","hair":"ff6a94","style":"hero","lively":true,"wear":"jacket","top":"2f7fe8","hood":"f4f6ff","hem":"20285a","tee":"f8f8ff","bottom":"2c3364","legs":"pants","ankle":"20285a","shoe":"ff4a6a","shoe2":"ffffff","sole":"f4f6ff","phones":"ffc83a","glove":"20285a","neon":"7ff4ff","emblem":"ffe14a","face":0}
+const LOOK={"skin":"ffc9a0","hair":"5b3d78","streak":"ff8a78","style":"hero","lively":true,"wear":"jacket","top":"e9e3d6","hood":"ff7a4a","hem":"ff7a4a","tee":"3fb8a8","bottom":"8a8a5c","legs":"cargo","pocket":"7a7a50","ankle":"6a6a46","shoe":"3fb8a8","shoe2":"ffffff","sole":"f4f0e4","mp3":"ff5fa0","band":"ffd23f","neon":"ff7a4a","emblem":"ffc83a","face":0}
 
 func part(f,parent):
 	var k=Kit.new()
@@ -60,7 +60,7 @@ func _ready():
 	rig.add_child(doll)
 	doll.dress(LOOK,true,false)
 	# 허리에 단 끈 두 줄
-	for q in [[Vector3(-.12,.05,.09),.022,7,"ffe14a",.075],[Vector3(-.12,.05,-.09),.022,7,"ffe14a",.075]]:
+	for q in [[Vector3(-.12,.05,.09),.022,7,"ff7a4a",.075],[Vector3(-.12,.05,-.09),.022,7,"ff7a4a",.075]]:
 		var m=MeshInstance3D.new()
 		m.mesh=ImmediateMesh.new()
 		m.top_level=true
@@ -110,6 +110,9 @@ func pose(dt,r):
 	low=lerpf(low,goal,1.-exp(-dt*15.))
 	pop=maxf(0.,pop-dt*3.6)
 	thump=maxf(0.,thump-dt*2.6)
+	wob=maxf(0.,wob-dt)
+	plant=maxf(0.,plant-dt)
+	dodge=maxf(0.,dodge-dt*1.9)
 	var bump=sin(t*27.)*.009*fast*float(r.state=="ground")+.10*sin(thump*PI*2.)*thump
 	# 보드
 	var s=1.-r.spin
@@ -160,6 +163,8 @@ func pose(dt,r):
 	# 골반과 척추
 	var j=PackedVector3Array()
 	j.resize(18)
+	var fr0=B*Vector3(1,0,0)
+	var cr0=B*Vector3(0,0,1)
 	var forward=.12+low*.75-.30*pop+.22*sin(thump*PI*2.)*thump+(.2 if push>=0. else 0.)+(.35 if r.boost>0. else 0.)
 	var side=Vector3(sin(-tip)*0.,0,0)
 	var hp=Vector3(-.05-low*.22,L.thigh+L.shin+.135-low*.80+bump+lift*.55,.03)
@@ -167,6 +172,9 @@ func pose(dt,r):
 	j[J.PELVIS]=hp
 	var spine=B*Vector3(sin(forward),cos(forward),0)
 	spine=(spine+Vector3(sin(tip)*.55,0,0)).normalized()
+	# 휘청이며 버티기, 뒤로 젖혀 피하기
+	if wob>0.: spine=(spine+(fr0*sin(t*15.)*.55+cr0*cos(t*11.)*.45)*minf(1.,wob*2.2)).normalized()
+	if dodge>0.: spine=(spine-Vector3(0,.55,0)*sin(dodge*PI)+Vector3(-.75,0,.9*dodge_side*.4)*sin(dodge*PI)).normalized()
 	j[J.SPINE]=hp+spine*L.spine*.5
 	j[J.NECK]=hp+spine*L.spine
 	j[J.HEAD]=j[J.NECK]+(spine+Vector3.UP*1.1).normalized()*.04
@@ -182,6 +190,10 @@ func pose(dt,r):
 			var ph=sin(push*TAU+(0. if i==0 else PI))
 			g=fr*(.36*ph+.02)+cr*z*.20+Vector3(0,-.24+.20*absf(ph),0)
 		elif r.boost>0.: g=-fr*.42+cr*z*.2+Vector3(0,.0+.04*sin(t*30.+i),0)
+		elif wob>0.: g=cr*z*(.36+.10*sin(t*21.+i*3.))+Vector3(0,.20*sin(t*23.+i*3.1),0)+fr*.16*cos(t*19.+i*2.)
+		elif plant>0. and i==1: g=(-cr*.10-fr*.42+Vector3(0,.02,0))
+		elif rail and r.where>0. and int(r.run_no)%3==1: g=(fr*.10+cr*z*.40+Vector3(0,.34,0)) if i==0 else (cr*z*.10+Vector3(0,-.44,0))
+		elif rail and int(r.run_no)%3==2: g=fr*.30*(1. if i==0 else -1.)+cr*z*.34+Vector3(0,.16,0)
 		elif rail: g=cr*z*.46+Vector3(0,.12+sin(t*9.+i*2.4)*.1,0)+fr*.06
 		elif r.slide>.3: g=(cr*z*.44+Vector3(0,.22,0)) if i==0 else (-fr*.05+cr*z*.3+Vector3(0,-.42,0))
 		elif wall: g=(cr*z*.4+Vector3(0,.2,0)) if i==0 else (cr*z*.32+Vector3(0,-.34,0))
@@ -216,6 +228,11 @@ func pose(dt,r):
 			var A=Basis(Vector3.UP,PI*.42+turn*.4)
 			for i in range(J.SPINE,J.WR+1): j[i]=j[i].lerp(hp+A*(c[i]-c[0]),act_w*(.55 if i<4 else .95))
 	else: act_w=move_toward(act_w,0.,dt*8.)
+	# 앞 자세에서 물 흐르듯 이어 준다.
+	if prev!=null and not front:
+		var k=1.-exp(-dt*(24. if r.spin>0. or act!="" else 30.))
+		for i in range(J.SPINE,J.WR+1): j[i]=hp+(prev[i]-prev[0]).lerp(j[i]-hp,k)
+	prev=j.duplicate()
 	# 다리
 	var bb=Transform3D(Basis.from_euler(Vector3(pitch,turn,tip*.5*float(not air))),board.position+Vector3(0,.165,0))
 	var hside=Basis(Vector3.UP,facing*.7+turn*.7)*Vector3(0,0,1)
@@ -249,6 +266,7 @@ func pose(dt,r):
 	# 표정: 0 보통 1 깜빡 2 외침 3 눈웃음 4 이 악물기 5 놀람 6 아픔 7 장난 웃음 8 집중 9 감탄
 	var e=0
 	if sting>0.: e=6
+	elif wob>0. or dodge>.2: e=5
 	elif shout>0.: e=2
 	elif r.boost>0.: e=4
 	elif glad>0.: e=3
@@ -267,6 +285,10 @@ func pose(dt,r):
 		if q.x>.1: g=Vector2(q.z,-q.y).normalized()*minf(1.,Vector2(q.z,q.y).length()/q.x)
 	gaze=gaze.lerp(g,1.-exp(-dt*9.))
 	doll.shade("gaze",gaze)
+	# 옆에서 볼수록 눈코입을 보는 쪽으로 조금 당겨 어느 각도에서나 얼굴이 예쁘게 보이게 한다.
+	if view_at!=null:
+		var q=(global_transform*rig.transform*Transform3D(Basis(doll.sk.get_bone_pose_rotation(Doll.HEAD)),doll.sk.get_bone_pose_position(Doll.HEAD))).affine_inverse()*view_at
+		doll.shade("turn",Vector2(clampf(q.z/maxf(.3,absf(q.x)+absf(q.z)*.5),-1.,1.),clampf(-q.y/maxf(1.,q.length()),-1.,1.))*float(q.x>-.2*absf(q.z)))
 	# 머리카락: 달리면 뒤로 눕고, 떨어지면 위로 뜨고, 흔들린다.
 	var wind=(global_basis.inverse()*r.v)*-.030
 	wind.y=clampf(wind.y,-.35,.6)
@@ -279,6 +301,11 @@ func pose(dt,r):
 var front=false
 var rig=Node3D.new()   # 보드와 몸을 함께 돌리는 축
 var rest_t=0.
+var wob=0.           # 휘청
+var plant=0.         # 벽 짚기
+var dodge=0.         # 아슬아슬하게 젖히기
+var dodge_side=1.
+var prev=null        # 앞 자세: 동작이 끊기지 않게 잇는다
 var pop=0.           # 판 뒤를 차서 띄우는 순간
 var thump=0.         # 착지 뒤 튕김
 var glad=0.
@@ -287,6 +314,7 @@ var high_side=1.
 var sting=0.
 var gaze=Vector2.ZERO
 var gaze_at=null
+var view_at=null
 var hair_v=Vector3.ZERO
 var hip_at=Transform3D.IDENTITY
 

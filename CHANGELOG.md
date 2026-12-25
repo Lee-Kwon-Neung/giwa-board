@@ -36,3 +36,13 @@
 - 원인: http://192.168.x.x는 보안 연결이 아니라서 브라우저에 audioWorklet이 없다. Godot의 소리 재생이 위치 재는 부품을 만들다 멈춰 모든 소리가 나지 않았다. tools/lan.cjs가 그 부품 없이도 재생하게 고친다. 타이니 어드벤쳐의 lan.cjs에는 이 고침이 없다.
 - 소유자가 그림과 움직임을 더 요청했다. cel.gdshader에 10 머리카락, 세 단계 색, 구름 그림자. film.gdshader(화면 마무리). town.gd garden(). hero.gd ghost(), pop, thump. fight.gd pal_flip, jolt.
 - 웹에 넣을 때 index.pck, index.html과 함께 index.js도 꼭 넣는다.
+
+## 0.6 · 만지고, 던지고, 부딪히는 번개동 (2026-12-25)
+
+- 이유: 소유자가 추천한 열네 가지를 모두 골랐고, 무대를 2000~2010년대 한국 감성으로 바꿔 달라고 했다. 그 시절 TV 애니메이션의 분위기만 살리고 인물, 이름, 상호, 음악은 우리 것이다.
+- game/props.gd 추가: 만지는 물건. town.gd의 toy()로 놓는다. town.bounce는 방방.
+- game/weather.gdshader 추가: 비, 벚꽃, 눈. main.gd season()이 clock 300초 안의 시간표와 장소 색(film.gdshader place)을 정한다.
+- fight.gd: duty()가 파트너 단추의 할 일을 고른다. toss(), lay_road(), finisher()와 finale(), strike()의 tier, crash()와 pin. main.gd flash_look()이 흑백 번쩍임이다(쉬는 시간 mono_t).
+- rider.gd: next_flip, flow, mount(), SKY(네온 노선과 번개 길). hero.gd: wob, plant, dodge, prev로 자세 잇기, view_at으로 얼굴 각도 보정.
+- crowd.gd: friends를 user://friends.json에 저장한다(브라우저 안에만 남는다).
+- tools/shapes.py 주인공 머리와 옷, tools/atlas.py 간판, tools/faces.py, tools/sound.py 효과음 14개.
