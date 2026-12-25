@@ -1,0 +1,428 @@
+extends Node3D
+# 보드 타는 사람의 움직임. 땅, 비탈, 벽, 지붕을 모두 같은 방법으로 탄다: 발밑 면의 방향 n을 따라 붙는다.
+const G=24.
+const TOP=14.5
+const FAST=24.
+const JUMP=9.2
+var town
+var space
+var pos=Vector3(0,0,34)
+var v=Vector3.ZERO
+var n=Vector3.UP
+var up=Vector3.UP          # 부드럽게 따라가는 몸의 위쪽
+var ahead=Vector3.FORWARD  # 보드 앞
+var state="air"            # ground, air, rail
+var wish=Vector3.ZERO
+var hold=false             # 뛰기 단추를 누르고 있는지
+var want=0.                # 뛰기 단추를 누른 뒤 남은 여유
+var coyote=0.
+var twice=true             # 도깨비 도약이 남았는지
+var wall=0.
+var free=0.                # 벽에서 떨어진 직후에는 다시 붙지 않는다
+var cool=0.
+var line=null
+var where=0.
+var dir=1.
+var pace=0.
+var boost=0.
+var spin=0.
+var spins=0
+var slide=0.
+var spirit=60.
+var airtime=0.
+var safe=Vector3(0,0,34)
+var safe_t=0.
+var squash=0.
+var lean=0.
+var walls_run=0.
+var roof_t=0.
+var told_wall=false
+var told_roof=false
+signal did(what,data)
+
+func ray(a,b):
+	var q=PhysicsRayQueryParameters3D.create(a,b)
+	q.hit_back_faces=false
+	var r=space.intersect_ray(q)
+	return r if r.size() else null
+
+# 방향을 부드럽게 돌린다. 정반대일 때는 바로 돌아선다.
+func toward(a,b,k):
+	var q=a.lerp(b,k)
+	return q.normalized() if q.length()>.05 else b
+
+func on_wall(): return state=="ground" and n.y<.45
+
+func tick(dt):
+	want-=dt
+	free-=dt
+	cool-=dt
+	boost-=dt
+	coyote-=dt
+	slide=maxf(0.,slide-dt*3.)
+	squash=move_toward(squash,0.,dt*3.)
+	if spin>0.:
+		spin=maxf(0.,spin-dt*2.1)
+	match state:
+		"ground": ground(dt)
+		"air": air(dt)
+		"rail": grind(dt)
+	var flat=v-up*v.dot(up)
+	if flat.length()>.6: ahead=toward(ahead,flat.normalized(),1.-exp(-dt*14.))
+	var goal=n if state=="ground" else Vector3.UP
+	up=toward(up,goal,1.-exp(-dt*(16. if state=="ground" else 5.)))
+	ahead=(ahead-up*ahead.dot(up))
+	ahead=ahead.normalized() if ahead.length()>.05 else up.cross(Vector3.RIGHT if absf(up.x)<.8 else Vector3.FORWARD).normalized()
+	spirit=minf(100.,spirit+dt*2.5)
+	# 마을 밖으로 나가려 하면 도깨비 바람이 안으로 민다.
+	var ox=maxf(0.,absf(pos.x)-46.6)
+	var oz=maxf(0.,maxf(pos.z-70.6,-80.6-pos.z))
+	if ox+oz>0.:
+		var push=Vector3(-signf(pos.x) if ox>0. else 0.,0,-signf(pos.z) if oz>0. else 0.)
+		if state=="rail" and ox+oz<.8: pass
+		else:
+			if state!="air":
+				leave()
+				v.y=maxf(v.y,3.)
+			free=.4
+			cool=.2
+			for i in [0,2]:
+				if push[i]!=0.: v[i]=lerpf(v[i],push[i]*9.,1.-exp(-dt*9.))
+	if pos.y<-4.6 or ox+oz>7.: rescue()
+
+func rescue():
+	pos=safe+Vector3(0,1.5,0)
+	v=Vector3.ZERO
+	n=Vector3.UP
+	up=n
+	state="air"
+	did.emit("back",0)
+
+func ground(dt):
+	coyote=.12
+	twice=true
+	airtime=0.
+	var steep=n.y<.45
+	var sp=v.length()
+	# 면을 따라 흐르는 중력. 벽에서는 도깨비 기운으로 덜 미끄러진다.
+	var g=Vector3.DOWN*G
+	g-=n*g.dot(n)
+	v+=g*dt*(.5 if steep else .85)
+	sp=v.length()
+	var cap=FAST if boost>0. else TOP
+	lean=lerpf(lean,0.,1.-exp(-dt*6.))
+	if wish.length()>.1:
+		var d=(Quaternion(Vector3.UP,n)*wish if n.y>-.95 else wish)
+		d=(d-n*d.dot(n)).normalized()
+		var f=v/sp if sp>.6 else d
+		var c=f.dot(d)
+		if c<-.5 and sp>4.:
+			v*=exp(-dt*2.8)
+			slide=1.
+		else:
+			var a=f.signed_angle_to(d,n)
+			var m=lerpf(7.5,2.9,clampf(sp/TOP,0.,1.))*dt
+			var turn=clampf(a,-m,m)
+			lean=lerpf(lean,clampf(a,-1.,1.),1.-exp(-dt*8.))
+			f=f.rotated(n,turn)
+			v=f*sp
+			if sp<cap: v+=f*(24. if boost>0. else 11.5)*wish.length()*dt*(.75 if steep else 1.)
+		v*=exp(-dt*.1)
+	else: v*=exp(-dt*.42)
+	sp=v.length()
+	if sp>cap: v*=exp(-dt*.7)
+	if want>0.: return jump()
+	move(dt)
+	if state!="ground": return
+	if n.y<.45:
+		wall+=dt
+		walls_run+=v.length()*dt
+		if wall>.25 and not told_wall:
+			told_wall=true
+			did.emit("trick",["벽타기",120])
+		if wall>2.6 or v.length()<2. or n.y<-.35:
+			v+=n*3.2
+			leave()
+			free=.35
+	else:
+		if n.y>.8:
+			wall=0.
+			told_wall=false
+		safe_t+=dt
+		if safe_t>.5 and n.y>.97 and v.length()>.2:
+			safe_t=0.
+			safe=pos
+	if on_roof:
+		roof_t+=dt
+		if roof_t>.3 and not told_roof:
+			told_roof=true
+			did.emit("trick",["지붕타기",100])
+	else:
+		roof_t=0.
+		told_roof=false
+var on_roof=false
+
+func leave():
+	state="air"
+	on_roof=false
+	coyote=0.
+
+func move(dt):
+	var sp=v.length()
+	if sp<.05:
+		var h=ray(pos+n*.6,pos-n*.4)
+		if h==null: leave()
+		return
+	var f=v/sp
+	var step=sp*dt
+	var a=pos+n*.42
+	var hit=ray(a,a+f*(step+.42))
+	if hit!=null and hit.normal.dot(f)<-.05 and hit.normal.dot(n)<.985:
+		var m=hit.normal
+		# 낮은 턱은 그냥 올라선다.
+		var over=pos+f*(step+.55)
+		var h=ray(over+n*1.15,over-n*.1)
+		var hi=h!=null and (h.position-pos).dot(n)<.62 and h.normal.dot(n)>.75
+		if hi and (h.position-pos).dot(n)>.03 and m.dot(n)<.5:
+			pos=h.position
+			n=h.normal
+			v=(v-n*v.dot(n)).normalized()*sp*.97
+			squash=.35
+			return
+		if m.y>-.3 and sp>3. and m.dot(n)>-.9:
+			var into=-f.dot(m)
+			v=Quaternion(n,m)*v
+			v=(v-m*v.dot(m)).normalized()*sp*lerpf(1.,.9,clampf(into,0.,1.))
+			pos=hit.position
+			n=m
+			squash=.3
+			if m.y<.45:
+				wall=0.
+				# 벽을 만나면 기운을 받아 조금 더 솟는다.
+				if v.y>0.: v+=Vector3.UP*1.6
+			return
+		v-=m*minf(0.,v.dot(m))*1.25
+		pos+=m*.05
+		if n.y<.45:
+			v+=n*4.
+			leave()
+			free=.3
+		return
+	pos+=v*dt
+	var h=ray(pos+n*.7,pos-n*(.34+sp*.008))
+	if h!=null and h.normal.dot(n)>.25:
+		var fall=(pos-h.position).dot(n)
+		# 점프대 끝처럼 갑자기 꺾여 내려가면 날아오른다.
+		if fall>.16 and sp>7. and h.normal.dot(n)<.97 and f.dot(h.normal)>.06: return fly()
+		pos=h.position
+		n=h.normal
+		on_roof=h.collider==town.roofs
+		v=(v-n*v.dot(n)).normalized()*sp
+		return
+	# 벽 꼭대기를 넘어 위로 올라선다.
+	if n.y<.45 and v.y>.5:
+		var o=pos+Vector3.UP*.75-n*.5
+		var t=ray(o,o+Vector3.DOWN*1.5)
+		if t!=null and t.normal.y>.6:
+			var side=v-Vector3.UP*v.y
+			v=side-Vector3(n.x,0,n.z).normalized()*maxf(4.,sp*.62)
+			pos=t.position
+			n=t.normal
+			v=(v-n*v.dot(n))
+			squash=.5
+			did.emit("trick",["담 넘기",60])
+			return
+	fly()
+
+func fly():
+	if n.y<.45: v+=n*.8
+	leave()
+	free=.12
+
+func jump():
+	want=0.
+	var off=n
+	v+=(off*.8+Vector3.UP*.7)*JUMP if n.y<.45 else (off*.45+Vector3.UP*.6)*JUMP
+	did.emit("jump",n.y<.45)
+	if n.y<.45: did.emit("trick",["벽차기",80])
+	pos+=n*.08
+	leave()
+	free=.28 if n.y<.45 else .1
+	cool=.16
+	squash=-.6
+
+func flip():
+	# 공중에서는 묘기, 땅에서는 질주
+	if state=="air" or state=="rail":
+		if spin<=0.05:
+			spin=1.
+			spins+=1
+			spirit=minf(100.,spirit+6.)
+			did.emit("trick",[["뒤집기","회오리","학날개","달맞이"][spins%4],90])
+			did.emit("flip",0)
+	elif spirit>=22.:
+		spirit-=22.
+		boost=1.15
+		var f=v.normalized() if v.length()>1. else ahead
+		v=f*maxf(v.length()+7.,17.)
+		did.emit("boost",0)
+	else: did.emit("empty",0)
+
+func air(dt):
+	airtime+=dt
+	n=Vector3.UP
+	if want>0.:
+		if coyote>0. and v.y<2.:
+			v.y=maxf(v.y,0.)+JUMP
+			want=0.
+			coyote=0.
+			did.emit("jump",false)
+		elif twice and airtime>.08:
+			twice=false
+			want=0.
+			v.y=maxf(v.y*.4,0.)+JUMP*1.08
+			if wish.length()>.1: v+=wish*2.5
+			squash=-.7
+			did.emit("twice",0)
+	v.y-=G*dt*(.66 if hold and v.y>0. else 1.)
+	v.y=maxf(v.y,-30.)
+	var h=Vector3(v.x,0,v.z)
+	if wish.length()>.1:
+		var s=h.length()
+		h+=wish*13.*dt
+		if h.length()>maxf(s,9.): h=h.normalized()*maxf(s,9.)
+		v=Vector3(h.x,v.y,h.z)
+	if cool<=0. and catch(): return
+	var d=v*dt
+	var a=pos+Vector3.UP*.4
+	var hit=ray(a,a+d+d.normalized()*.32)
+	if hit!=null and free<=0. or hit!=null and hit.normal.y>.5 and v.y<=0.:
+		var m=hit.normal
+		if m.y>.35: return land(hit)
+		var tang=v-m*v.dot(m)
+		if m.y>-.2 and Vector2(v.x,v.z).length()>2.5 and v.dot(m)<-.4:
+			# 벽에 붙는다.
+			var s=v.length()
+			v=tang
+			v.y=maxf(v.y,-1.)+2.4
+			if v.length()<s*.75: v=v.normalized()*s*.75
+			pos=hit.position
+			n=m
+			state="ground"
+			wall=0.
+			told_wall=false
+			did.emit("land",.4)
+			return
+		v=tang+m*1.
+		pos+=m*.06
+		d=v*dt
+	pos+=d
+	if v.y<=0.:
+		var t=ray(pos+Vector3.UP*.55,pos-Vector3.UP*.06)
+		if t!=null and t.normal.y>.3: land(t)
+
+func land(h):
+	var hard=-v.dot(h.normal)
+	n=h.normal
+	pos=h.position
+	var s=v.length()
+	v-=n*v.dot(n)
+	# 비탈에 떨어지면 떨어지던 힘이 앞으로 가는 힘이 된다.
+	if n.y<.97 and v.length()>.5: v=v.normalized()*lerpf(v.length(),s,.45)
+	state="ground"
+	on_roof=h.collider==town.roofs
+	wall=0.
+	squash=clampf(hard/14.,.25,1.)
+	did.emit("land",clampf(hard/16.,.1,1.))
+
+func nearest(r,p):
+	var best=1e9
+	var s=0.
+	var pts=r.pts
+	for i in pts.size()-1:
+		var q=Geometry3D.get_closest_point_to_segment(p,pts[i],pts[i+1])
+		var d=q.distance_squared_to(p)
+		if d<best:
+			best=d
+			s=r.run[i]+q.distance_to(pts[i])
+	return [sqrt(best),s]
+
+func spot(r,s):
+	var i=0
+	while i<r.run.size()-2 and r.run[i+1]<s: i+=1
+	var l=r.run[i+1]-r.run[i]
+	return [r.pts[i].lerp(r.pts[i+1],clampf((s-r.run[i])/maxf(l,.001),0.,1.)),(r.pts[i+1]-r.pts[i]).normalized()]
+
+func catch():
+	for r in town.rails:
+		if v.y>=4.5 and r.kind!="달빛길": continue
+		if not r.box.has_point(pos): continue
+		var q=nearest(r,pos+Vector3(0,.1,0))
+		if q[0]>(1.7 if r.kind=="달빛길" else (1.15 if v.y<0. else .8)): continue
+		var s=spot(r,q[1])
+		if s[0].y>pos.y+(1.6 if r.kind=="달빛길" else .75): continue
+		var flat=Vector3(v.x,0,v.z)
+		var along=v.dot(s[1])
+		# 처마와 턱은 나란히 갈 때만 탄다. 그래야 지붕에 그냥 내릴 수 있다.
+		if r.kind in ["처마","턱","개울 턱","용마루","옥상 난간"] and absf(along)<flat.length()*.72: continue
+		if flat.length()<1.5: along=ahead.dot(s[1])
+		var len_=r.run[-1]
+		dir=1. if along>=0. else -1.
+		if (len_-q[1] if dir>0 else q[1])<.8: continue
+		line=r
+		where=q[1]
+		pace=maxf(7.,maxf(absf(along),flat.length()*.85))
+		state="rail"
+		n=Vector3.UP
+		twice=true
+		wall=0.
+		airtime=0.
+		squash=.5
+		told_wall=false
+		did.emit("rail",r.kind)
+		return true
+	return false
+
+func grind(dt):
+	var s=spot(line,where)
+	var t=s[1]*dir
+	pace+=-t.y*G*.55*dt
+	if wish.length()>.1 and wish.dot(t)>.2: pace=minf(maxf(pace,13.),pace+7.*dt)
+	pace=clampf(pace,6.5,FAST)
+	if boost>0.: pace=maxf(pace,19.)
+	if line.kind=="달빛길": pace=clampf(pace,14.,19.)
+	where+=pace*dir*dt
+	v=t*pace
+	if want>0.:
+		want=0.
+		pos=s[0]+Vector3(0,.1,0)
+		v=t*pace+wish*2.6
+		v.y=maxf(v.y*.5,0.)+JUMP
+		state="air"
+		cool=.35
+		coyote=0.
+		squash=-.6
+		did.emit("jump",false)
+		return
+	if where<=0. or where>=line.run[-1]:
+		pos=line.pts[0 if where<=0. else -1]+Vector3(0,.12,0)
+		v=t*pace+Vector3.UP*2.4
+		state="air"
+		cool=.4
+		return
+	s=spot(line,where)
+	pos=pos.lerp(s[0]+Vector3(0,.04,0),1.-exp(-dt*26.)) if pos.distance_to(s[0])>.3 else s[0]+Vector3(0,.04,0)
+	did.emit("grind",pace*dt)
+
+func pad(force):
+	state="air"
+	v.y=force
+	v.x*=.8
+	v.z*=.8
+	twice=true
+	cool=.5
+	free=.4
+	airtime=0.
+	want=0.
+	squash=-1.
+	did.emit("pad",0)

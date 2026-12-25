@@ -1,0 +1,15 @@
+/build/
+/game/.godot/
+/game/export_credentials.cfg
+*.tmp
+*.log
+*.env
+.env.*
+*.bak
+*.key
+*.pem
+.vscode/
+.DS_Store
+.claude/
+.codex/
+__pycache__/

@@ -1,0 +1,211 @@
+extends Control
+# 화면 위 글자와 단추. 먹선 두른 만화 느낌으로 그린다.
+const BIG=preload("res://fonts/BlackHanSans.ttf")
+const BRUSH=preload("res://fonts/EastSeaDokdo.ttf")
+const INK=Color("1d1222")
+const PAPER=Color("fff3d6")
+const RED=Color("d8433a")
+var game
+var u=1.
+var joy=-1
+var from=Vector2.ZERO
+var look=-1
+var look_at_=Vector2.ZERO
+var hold={}      # 손가락 -> 단추
+var seen_touch=false
+
+func _ready():
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	seen_touch=DisplayServer.is_touchscreen_available()
+
+func txt(f,p,s,size_,col,edge=0.,mid=true,ink_=INK):
+	var n=maxi(8,int(size_*u))
+	var w=f.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x
+	var q=Vector2(p.x-(w*.5 if mid else 0.),p.y)
+	if edge>0.: draw_string_outline(f,q,s,HORIZONTAL_ALIGNMENT_LEFT,-1,n,int(edge*u),ink_)
+	draw_string(f,q,s,HORIZONTAL_ALIGNMENT_LEFT,-1,n,col)
+	return w
+
+func spots():
+	# 단추 자리: 뛰기, 묘기
+	var m=minf(size.x,size.y)
+	var r=clampf(m*.095,34.*u,64.*u)
+	return {"jump":[Vector2(size.x-r*1.6,size.y-r*1.7),r*1.12],"trick":[Vector2(size.x-r*3.8,size.y-r*1.35),r*.88],"sound":[Vector2(size.x-30*u,34*u),22*u],"home":[Vector2(size.x-82*u,34*u),22*u]}
+
+func brush_bar(a,b,h,col):
+	# 붓으로 그은 띠
+	var p=PackedVector2Array()
+	for i in 9: p.append(a.lerp(b,i/8.)+Vector2(0,-h*(.5+.09*sin(i*2.7))))
+	p.append(b+Vector2(h*.35,-h*.1))
+	p.append(b+Vector2(h*.12,h*.12))
+	for i in 9: p.append(b.lerp(a,i/8.)+Vector2(0,h*(.5+.09*sin(i*1.9+1.))))
+	p.append(a+Vector2(-h*.3,h*.1))
+	draw_colored_polygon(p,col)
+
+func _draw():
+	set_deferred("size",get_viewport_rect().size)
+	u=clampf(minf(size.x/760.,size.y/620.) if size.x>size.y else size.x/430.,.75,2.4)
+	if game.mode=="title": title()
+	else: play()
+
+func title():
+	var wide=size.x>size.y
+	var c=Vector2(size.x*(.3 if wide else .5),size.y*(.36 if wide else .19))
+	brush_bar(c+Vector2(-150*u,14*u),c+Vector2(150*u,4*u),96*u,Color(INK,.92))
+	brush_bar(c+Vector2(-120*u,58*u),c+Vector2(135*u,54*u),12*u,RED)
+	txt(BIG,c+Vector2(4*u,34*u),"기와보드",84,RED)
+	txt(BIG,c+Vector2(0,30*u),"기와보드",84,PAPER,10)
+	txt(BRUSH,c+Vector2(0,-52*u),"달빛골목을 누비는 바람",34,PAPER,9)
+	var y=size.y*(.62 if wide else .84)
+	var k=1.+sin(game.t*3.5)*.03
+	brush_bar(Vector2(c.x-105*u*k,y),Vector2(c.x+105*u*k,y),50*u,RED)
+	txt(BIG,Vector2(c.x,y+9*u),"눌러서 출발",26,PAPER,6)
+	if wide:
+		txt(BIG,Vector2(c.x,y+62*u),"방향키 달리기,  스페이스 뛰기(공중에서 한 번 더)",15,PAPER,6)
+		txt(BIG,Vector2(c.x,y+86*u),"Shift 묘기/질주,  마우스 끌기 둘러보기",15,PAPER,6)
+	txt(BIG,Vector2(size.x-34*u,size.y-14*u),game.VERSION,13,PAPER,5)
+
+func play():
+	var r=game.rider
+	var sp=r.v.length()
+	# 집중선
+	var f=clampf((sp-14.)/9.,0.,1.)
+	if f>.02:
+		var c=size*.5
+		var seed_=int(game.t*18.)
+		for i in 30:
+			var a=TAU*(i+fposmod(sin(i*91.7+seed_*13.1)*437.5,1.))/30.
+			var d=Vector2(cos(a),sin(a))
+			var far_=size.length()*.56
+			var near=lerpf(far_*.98,far_*(.62+.16*fposmod(sin(i*17.3+seed_)*91.3,1.)),f)
+			var side=d.orthogonal()*far_*.011
+			draw_colored_polygon(PackedVector2Array([c+d*near,c+d*far_+side,c+d*far_-side]),Color(1,.97,.88,.62*f))
+	# 도깨비불과 기운
+	brush_bar(Vector2(26*u,34*u),Vector2(170*u,33*u),46*u,Color(INK,.86))
+	flame(Vector2(36*u,38*u),12*u)
+	txt(BIG,Vector2(56*u,43*u),"%d"%game.got.size(),27,PAPER,0,false)
+	txt(BIG,Vector2(56*u+BIG.get_string_size("%d"%game.got.size(),0,-1,int(27*u)).x+5*u,43*u),"/ %d"%game.town.wisps.size(),16,Color(PAPER,.75),0,false)
+	var g=r.spirit/100.
+	brush_bar(Vector2(28*u,70*u),Vector2(158*u,70*u),17*u,INK)
+	brush_bar(Vector2(31*u,70*u),Vector2(31*u+124*u*g+1.,70*u),10*u,Color("7fe8ff") if g>.22 else Color("8a7f9a"))
+	txt(BIG,Vector2(size.x*.5,40*u),"%d"%game.score,30,PAPER,9)
+	# 이어지는 묘기
+	if game.combo.size()+game.base>0:
+		var y=size.y*(.8 if size.x>size.y else .66)
+		var s=" + ".join(game.combo.slice(-3))
+		txt(BIG,Vector2(size.x*.5,y),s,20,PAPER,8)
+		txt(BIG,Vector2(size.x*.5,y+30*u),"%d × %d"%[game.base,maxi(1,game.combo.size())],26,Color("ffd257"),9)
+	elif game.last[2]<1.6 and game.last[0]>0:
+		txt(BIG,Vector2(size.x*.5,size.y*(.8 if size.x>size.y else .66)-game.last[2]*24*u),"+%d"%game.last[0],36,Color(1.,.82,.34,clampf(1.6-game.last[2],0,1)),9)
+	# 만화 의성어
+	for i in game.words.size():
+		var w=game.words[i]
+		var k=w[1]
+		var big=(1.+.7*exp(-k*16.))*w[3]*minf(1.,(.85-k)*7.)
+		draw_set_transform(Vector2(size.x*(.5+(.17 if i%2 else -.17)),size.y*(.34-i*.03)),w[4]-.08,Vector2.ONE*big)
+		txt(BRUSH,Vector2(4*u,5*u),w[0],72,INK,16)
+		txt(BRUSH,Vector2.ZERO,w[0],72,Color(w[2]),12)
+	draw_set_transform(Vector2.ZERO)
+	if game.note_t>0.:
+		var a=clampf(game.note_t*3.,0.,1.)
+		var n=int(19*u)
+		var w=BIG.get_string_size(game.note,0,-1,n).x
+		brush_bar(Vector2(size.x*.5-w*.5-6*u,96*u),Vector2(size.x*.5+w*.5+6*u,96*u),38*u,Color(INK,.86*a))
+		txt(BIG,Vector2(size.x*.5,103*u),game.note,19,Color(PAPER,a))
+	buttons(r)
+
+func flame(p,r):
+	var a=PackedVector2Array()
+	for i in 20:
+		var q=TAU*i/20.
+		var up=maxf(0.,-sin(q))
+		a.append(p+Vector2(cos(q)*r*(1.-.5*up*up),sin(q)*r*(1.+.8*up*up*up)))
+	draw_colored_polygon(a,Color("7fe8ff"))
+	draw_circle(p+Vector2(0,r*.2),r*.55,Color("eaffff"))
+
+func buttons(r):
+	var s=spots()
+	for k in ["sound","home"]:
+		draw_circle(s[k][0],s[k][1],Color(INK,.8))
+		if k=="sound":
+			var p=s[k][0]
+			var q=s[k][1]
+			draw_colored_polygon(PackedVector2Array([p+Vector2(-.5,-.18)*q,p+Vector2(-.22,-.18)*q,p+Vector2(.08,-.46)*q,p+Vector2(.08,.46)*q,p+Vector2(-.22,.18)*q,p+Vector2(-.5,.18)*q]),PAPER)
+			if game.audio.on: draw_arc(p+Vector2(.1,0)*q,q*.38,-.9,.9,10,PAPER,2.4*u,true)
+			else: draw_line(p+Vector2(.2,-.25)*q,p+Vector2(.6,.25)*q,PAPER,2.4*u,true)
+		else:
+			draw_arc(s[k][0],s[k][1]*.42,.4,TAU-.6,18,PAPER,2.6*u,true)
+			draw_colored_polygon(PackedVector2Array([s[k][0]+Vector2(.62,-.05)*s[k][1],s[k][0]+Vector2(.18,-.1)*s[k][1],s[k][0]+Vector2(.5,-.5)*s[k][1]]),PAPER)
+	if not seen_touch: return
+	for k in ["jump","trick"]:
+		var on=k in hold.values()
+		var q=s[k][1]*(.92 if on else 1.)
+		draw_circle(s[k][0]+Vector2(0,3*u),q+3*u,Color(INK,.5))
+		draw_circle(s[k][0],q+3*u,INK)
+		draw_circle(s[k][0],q,(RED if k=="jump" else Color("2f6f9a")))
+		var word="뛰기"
+		if k=="trick": word="묘기" if r.state!="ground" else "질주"
+		elif r.state=="air" and r.twice: word="도약"
+		txt(BIG,s[k][0]+Vector2(0,q*.2),word,q*.56/u,PAPER,5)
+	var c=from if joy>=0 else Vector2(82*u,size.y-88*u)
+	draw_circle(c,50*u,Color(INK,.34))
+	draw_arc(c,50*u,0,TAU,40,Color(PAPER,.75),3*u,true)
+	draw_circle(c+game.stick*34*u,24*u,INK)
+	draw_circle(c+game.stick*34*u,21*u,PAPER)
+
+func down(p,id):
+	var s=spots()
+	if game.mode=="title": return game.start()
+	for k in ["sound","home"]:
+		if p.distance_to(s[k][0])<s[k][1]*1.25:
+			if k=="sound": game.audio.toggle()
+			else: game.reset()
+			return
+	if seen_touch:
+		for k in ["jump","trick"]:
+			if p.distance_to(s[k][0])<s[k][1]*1.3:
+				hold[id]=k
+				if k=="jump": game.press_jump()
+				else: game.press_trick()
+				return
+		if p.x<size.x*.5 and joy<0:
+			joy=id
+			from=p
+			game.stick=Vector2.ZERO
+			return
+	if look<0:
+		look=id
+		look_at_=p
+
+func up(id):
+	if hold.has(id):
+		if hold[id]=="jump": game.rider.hold=false
+		hold.erase(id)
+	if id==joy:
+		joy=-1
+		game.stick=Vector2.ZERO
+	if id==look: look=-1
+
+func drag(p,id):
+	if id==joy:
+		var d=(p-from)/(50*u)
+		if d.length()>1.6: from=p-d.normalized()*1.6*50*u
+		game.stick=d.limit_length()
+	elif id==look:
+		var d=p-look_at_
+		look_at_=p
+		game.yaw-=d.x*.0052/sqrt(u)
+		game.pitch=clampf(game.pitch+d.y*.004/sqrt(u),-.25,1.2)
+		game.free_look=1.3
+
+func _input(e):
+	if e is InputEventScreenTouch:
+		seen_touch=true
+		if e.pressed: down(e.position,e.index)
+		else: up(e.index)
+	elif e is InputEventScreenDrag: drag(e.position,e.index)
+	elif e is InputEventMouseButton and e.device!=-1 and e.button_index==1:
+		if e.pressed: down(e.position,99)
+		else: up(99)
+	elif e is InputEventMouseMotion and e.device!=-1 and look==99: drag(e.position,99)
