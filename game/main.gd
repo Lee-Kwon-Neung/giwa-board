@@ -4,7 +4,7 @@ const Town=preload("res://town.gd")
 const Rider=preload("res://rider.gd")
 const Hero=preload("res://hero.gd")
 const Kit=preload("res://kit.gd")
-const VERSION="v0.7"
+const VERSION="v0.8"
 var town
 var rider
 var hero
@@ -60,6 +60,12 @@ var weather=""
 var wade=0.
 var tint=Vector3.ONE  # 장소마다 다른 색
 var story
+var cinema
+var blaze=0.      # 온 동네 불이 한꺼번에 켜진 순간
+var drama=0.      # 큰 점프에서 아래로 내려가는 카메라
+var sun_t=0.
+var shade_now=0.
+var shady=0.
 var ghost_run
 var menu
 var timed=false
@@ -147,6 +153,9 @@ func _ready():
 	ghost_run=load("res://ghost.gd").new()
 	add_child(ghost_run)
 	ghost_run.setup(self)
+	cinema=load("res://cinema.gd").new()
+	add_child(cinema)
+	cinema.setup(self)
 	for i in 4: ghosts.append(hero.ghost(["7ff4ff","ff9ad0","ffe14a","b8a0ff"][i]))
 	var layer=CanvasLayer.new()
 	add_child(layer)
@@ -339,6 +348,7 @@ func on_did(what,data):
 				# 딱 맞춰 내렸다: 속도를 잃지 않고 튀어 나간다.
 				rider.perfect=false
 				perfects+=1
+				fight.dinged()
 				var f=rider.v.normalized() if rider.v.length()>1. else rider.ahead
 				rider.v=f*minf(rider.v.length()+6.,rider.FAST)
 				rider.spirit=minf(100.,rider.spirit+15.)
@@ -426,8 +436,18 @@ func start():
 	timed=false
 	reset()
 	free_look=0.
-	tell("검은 신호가 동네를 물들였어! 파트너랑 색을 되찾자")
 	audio.begin()
+	tell("검은 신호가 동네를 물들였어! 파트너랑 색을 되찾자")
+	if not story.seen.has("open"):
+		story.seen["open"]=true
+		story.save()
+		cinema.opening()
+
+# 처음 화면에서 오프닝 다시 보기
+func show_opening():
+	audio.begin()
+	mode="play"
+	cinema.opening(func(): home())
 
 # 3분 한 판: 같은 자리에서 시작해 점수만 겨룬다.
 func start_timed():
@@ -497,6 +517,12 @@ func _process(delta):
 	step(minf(delta,.1))
 
 func step(real):
+	if cinema.on:
+		cinema.run(real)
+		audio.run(real)
+		story.save_tick(real)
+		hud.queue_redraw()
+		return
 	if menu.open!="":
 		# 가방을 여는 동안 놀이는 멈춘다.
 		rider.wish=Vector3.ZERO
@@ -559,7 +585,7 @@ func season(dt):
 	var now="벚꽃" if petal>.1 else ("소나기" if rainy>.1 else ("첫눈" if snowy>.1 else ""))
 	if now!=weather:
 		weather=now
-		if mode=="play" and now!="": tell({"벚꽃":"벚꽃이 날린다! 봄이다","소나기":"소나기다! 물웅덩이로 첨벙!","첫눈":"첫눈이다! 소원 빌어!"}[now])
+		if mode=="play" and now!="" and not cinema.on: tell({"벚꽃":"벚꽃이 날린다! 봄이다","소나기":"소나기다! 물웅덩이로 첨벙!","첫눈":"첫눈이다! 소원 빌어!"}[now])
 	sky.visible=weather!="" and mono<=0.
 	var m=sky.material_override
 	m.set_shader_parameter("now",Vector3(rainy,petal*.9 if rainy<=0. else 0.,snowy))
@@ -642,7 +668,10 @@ func hours(dt):
 	air.fog_light_color=far_
 	air.background_color=far_
 	var lamp=clampf(when.y*.75+when.z,0.,1.)
+	blaze=maxf(0.,blaze-dt)
+	if blaze>0.: lamp=maxf(lamp,minf(1.,blaze*2.))
 	var C=Kit.CEL
+	Kit.INK.set_shader_parameter("far_tone",Vector3(far_.r,far_.g,far_.b)*.82)
 	C.set_shader_parameter("lamp",lamp)
 	C.set_shader_parameter("sky_lo",mix3.call("e4f2ee","f6b48a","9a70b0"))
 	C.set_shader_parameter("sky_hi",mix3.call("6aaee0","8a6aa8","232c66"))
@@ -725,13 +754,23 @@ func place(delta):
 		beat=0.
 	smear=maxf(0.,smear-delta*5.)
 	hero.scale=Vector3(1.-.16*smear,1.-.10*smear,1.+.55*smear)
+	hero.talking=audio.speaking()
 	hero.flutter(delta,cam_at,rider.v)
+	hero.strokes(delta,cam_at,rider)
+	# 인물이 건물 그늘에 들면 통째로 어두워진다.
+	sun_t-=delta
+	if sun_t<=0. and rider.space!=null:
+		sun_t=.12
+		var a=rider.pos+Vector3(0,1.1,0)
+		shady=1. if fine and rider.ray(a,a+sun.global_basis.z*60.)!=null else 0.
+	shade_now=move_toward(shade_now,shady*.7,delta*6.)
+	for o in [hero.doll]+fight.pals.slice(1): o.shade("shaded",shade_now)
 	# 빠른 동작에는 색 잔상이 남는다.
 	ghost_t-=delta
 	for g in ghosts:
 		g.age+=delta
 		g.o.visible=g.age<.20 and mode=="play"
-	if ghost_t<=0. and mode=="play" and (rider.boost>0. or rider.spin>.05 or rider.v.length()>21.):
+	if ghost_t<=0. and mode=="play" and (rider.boost>0. or rider.v.length()>23.):
 		ghost_t=.055
 		ghost_n=(ghost_n+1)%ghosts.size()
 		hero.stamp(ghosts[ghost_n])
@@ -785,10 +824,15 @@ func watch(real,delta):
 		var back=clampf(1.35-absf(d)/PI*1.5,.12,1.)
 		yaw+=d*(1.-exp(-delta*2.6*back))
 		pitch=lerpf(pitch,clampf(.17-v.y*.012,.03,.5),1.-exp(-delta*1.8))
-	dist=lerpf(dist,3.7+sp*.075+float(rider.state!="ground")*.5+(1.5 if fight.stage==3 else 0.),1.-exp(-delta*3.))
+	dist=lerpf(dist,3.7+sp*.075+float(rider.state!="ground")*.5+(1.5 if fight.stage==3 else (.4 if fight.stage==4 else 0.))+1.6*drama,1.-exp(-delta*3.))
+	# 크게 뛰면 카메라가 땅으로 내려가 올려다보고, 떨어질 때는 위로 올라간다.
+	var big=float(rider.state=="air" and rider.airtime>.28 and rider.pos.y-ground_y>2.6 and not rider.sky and free_look<=0.)
+	drama=lerpf(drama,big,1.-exp(-delta*(4.5 if big>drama else 6.)))
+	var tilt=drama*clampf(rider.v.y*.045,-.42,.40)
 	var o=rider.pos+Vector3(0,1.02,0)+(rider.n*1.1 if rider.on_wall() else Vector3.ZERO)
 	cam_target=cam_target.lerp(o,1.-exp(-delta*14.)) if cam_target.distance_to(o)<9. else o
-	var dirv=Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
+	var pit=pitch-tilt
+	var dirv=Vector3(sin(yaw)*cos(pit),sin(pit),cos(yaw)*cos(pit))
 	var far_=dist
 	var h=rider.ray(cam_target,cam_target+dirv*(dist+.3))
 	if h!=null: far_=maxf(1.4,cam_target.distance_to(h.position)-.35)
@@ -797,14 +841,6 @@ func watch(real,delta):
 	cam.look_at_from_position(from,cam_target+Vector3(0,.15,0))
 	var port=hud.size.y>hud.size.x
 	cam.fov=lerpf(cam.fov,(74. if port else 62.)+clampf(sp-6.,0.,18.)*1.45+(9. if rider.boost>0. else 0.),1.-exp(-delta*5.))
-	if fight.evo>0.:
-		# 진화 장면: 앞으로 돌아가 파트너를 잡는다.
-		var q=smoothstep(0.,.16,1.-fight.evo/fight.EVO)*smoothstep(0.,.12,fight.evo/fight.EVO)
-		var o2=fight.pal_at+Vector3(0,[0.,.6,1.1,1.75][fight.stage],0)
-		var a=yaw+PI*(.55+.5*(1.-fight.evo/fight.EVO))*q
-		var at_=from.lerp(o2+Vector3(sin(a),.12,cos(a))*[0.,3.,4.4,7.2][fight.stage]*(1.35 if hud.size.y>hud.size.x else 1.)*(1.15-.3*smoothstep(.2,.9,1.-fight.evo/fight.EVO)),q)
-		cam.look_at_from_position(at_,(cam_target+Vector3(0,.15,0)).lerp(o2,q))
-		from=at_
 	if fight.fin>0.:
 		# 필살기: 앞에서 당겨 잡고, 둘레를 돌다가, 한 방에 뒤로 물러난다.
 		var f=1.-fight.fin/fight.FIN
@@ -821,7 +857,7 @@ func watch(real,delta):
 	if push_cam.length()>.01:
 		from+=push_cam
 		cam.position=from
-	cam.rotate_object_local(Vector3.FORWARD,rider.lean*.05)
+	cam.rotate_object_local(Vector3.FORWARD,rider.lean*.05+drama*.10*signf(rider.lean+.01)+(.05 if rider.boost>0. else 0.))
 	cam.fov=clampf(cam.fov+kick*real*46.,30.,112.)
 	if shake>0.:
 		var c=Time.get_ticks_msec()*.001
@@ -901,6 +937,7 @@ func neon(delta):
 var rim_to=Vector3.ZERO
 
 func press_jump():
+	if cinema.on: return cinema.skip()
 	if menu.open!="": return
 	if mode=="title": return start()
 	fight.parry()
@@ -908,9 +945,11 @@ func press_jump():
 	rider.hold=true
 
 func press_pal():
+	if cinema.on: return cinema.skip()
 	if mode=="play" and menu.open=="": fight.evolve()
 
 func press_trick():
+	if cinema.on: return cinema.skip()
 	if mode!="play" or menu.open!="": return
 	if fight.parry(): return
 	# 땅에 닿기 직전에 누르면 딱 착지
@@ -928,6 +967,7 @@ func _unhandled_key_input(e):
 		if e.pressed: press_jump()
 		else: rider.hold=false
 	elif e.pressed:
+		if cinema.on: return cinema.skip()
 		if e.keycode in [KEY_TAB,KEY_B,KEY_ESCAPE] and mode=="play": return menu.close() if menu.open=="bag" else menu.show_("bag")
 		if menu.open!="": return
 		if mode=="title": return start_timed() if e.keycode in [KEY_T,KEY_3] else start()

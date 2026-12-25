@@ -24,6 +24,7 @@ func run():
 	a=load("res://main.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
+	a.cinema.instant=true
 	for i in 4: await physics_frame
 	adv(1.)
 	ok("처음에 땅에 선다",a.rider.state=="ground")

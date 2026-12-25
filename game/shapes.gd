@@ -6,6 +6,7 @@ static var raw=PackedByteArray()
 static var rigs={}
 static var bind=[]
 static var FACES
+static var DRAWN
 static var INK      # 인물 선: 배경 선보다 또렷하다
 var p=PackedVector3Array()
 var n=PackedVector3Array()
@@ -27,7 +28,9 @@ static func open():
 	for j in h.bind: bind.append(Vector3(j[0],j[1],j[2]))
 	Kit.mats()
 	INK=Kit.INK.duplicate()
+	INK.set_shader_parameter("calli",1.)
 	FACES=load("res://art/faces.png")
+	DRAWN=load("res://art/hero.png")
 
 # 부품 하나를 더한다. face가 0 이상이면 얼굴 칸 번호, front는 얼굴이 보는 쪽.
 func add(name_,color=null,kind=-1,ink=1.,face=-1,front=Vector3.RIGHT):
@@ -68,6 +71,7 @@ func add(name_,color=null,kind=-1,ink=1.,face=-1,front=Vector3.RIGHT):
 	U.fill(Vector2.ZERO)
 	if face>=0:
 		for i in c: U[i]=Vector2(face,N[i].dot(front))
+	elif kind==10 and name_ in ["hair_hero","streak"]: U.fill(Vector2(-1,0))
 	uv2.append_array(U)
 
 func mesh():
@@ -100,7 +104,10 @@ func puppet(rests,own=true,shared=null):
 	m.custom_aabb=AABB(Vector3(-2.5,-1,-2.5),Vector3(5,5,5))
 	if own:
 		for i in 2: m.set_surface_override_material(i,(Kit.CEL if i==0 else INK).duplicate())
-		m.get_surface_override_material(0).set_shader_parameter("faces",FACES)
+		var q=m.get_surface_override_material(0)
+		q.set_shader_parameter("faces",FACES)
+		q.set_shader_parameter("drawn",DRAWN)
+		q.set_shader_parameter("actor",1.)
 	sk.add_child(m)
 	m.skeleton=NodePath("..")
 	sk.set_meta("body",m)

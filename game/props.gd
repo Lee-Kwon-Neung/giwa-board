@@ -157,6 +157,10 @@ func snack(from,name_):
 	gifts.append([from,0.,name_,from])
 	game.audio.hit("flap",-12.,1.6)
 
+# 연출 중에는 가까운 물건만 보이게 한다.
+func peek(eye):
+	for q in list: q.o.visible=q.p.distance_squared_to(eye)<44.*44. and q.gone<=0.
+
 func run(dt):
 	var R=game.rider
 	var eye=game.cam_at

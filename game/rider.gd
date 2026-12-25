@@ -4,6 +4,7 @@ const G=24.
 var TOP=18.
 const FAST=30.
 var JUMP=9.6
+var sky=false      # 온누리깨비와 함께면 하늘을 달린다
 var COST=22.       # 질주에 쓰는 기운
 var fall=1.        # 떨어지는 빠르기
 var perfect=false  # 내리기 직전에 딱 맞춰 눌렀다
@@ -30,6 +31,7 @@ var pace=0.
 var boost=0.
 var spin=0.
 var spins=0
+var jumps=0
 var slide=0.
 var spirit=60.
 var airtime=0.
@@ -310,6 +312,7 @@ func jump():
 	want=0.
 	var off=n
 	v+=(off*.8+Vector3.UP*.7)*JUMP if n.y<.45 else (off*.45+Vector3.UP*.6)*JUMP
+	jumps+=1
 	did.emit("jump",n.y<.45)
 	if n.y<.45: did.emit("trick",["벽차기",80])
 	pos+=n*.08
@@ -352,7 +355,14 @@ func air(dt):
 			if wish.length()>.1: v+=wish*2.5
 			squash=-.7
 			did.emit("twice",0)
-	v.y-=G*dt*(.66 if hold and v.y>0. else 1.)*(fall if v.y<0. else 1.)
+	if sky:
+		# 빛의 길 위: 누르고 있으면 오르고, 놓으면 미끄러지듯 내려온다.
+		v.y=lerpf(v.y,8.5 if hold and pos.y<42. else -3.2,1.-exp(-dt*3.2))
+		if wish.length()>.1:
+			var h_=Vector3(v.x,0,v.z)
+			h_=h_.lerp(wish*24.,1.-exp(-dt*1.9))
+			v=Vector3(h_.x,v.y,h_.z)
+	else: v.y-=G*dt*(.66 if hold and v.y>0. else 1.)*(fall if v.y<0. else 1.)
 	v.y=maxf(v.y,-30.)
 	var h=Vector3(v.x,0,v.z)
 	if wish.length()>.1:
@@ -360,7 +370,7 @@ func air(dt):
 		h+=wish*13.*dt
 		if h.length()>maxf(s,9.): h=h.normalized()*maxf(s,9.)
 		v=Vector3(h.x,v.y,h.z)
-	if cool<=0. and catch(): return
+	if cool<=0. and not (sky and hold) and catch(): return
 	var d=v*dt
 	var a=pos+Vector3.UP*.4
 	var hit=ray(a,a+d+d.normalized()*.32)

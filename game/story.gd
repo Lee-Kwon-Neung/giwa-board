@@ -46,6 +46,7 @@ var owned=[0]
 var done=0           # 끝낸 의뢰
 var who=randi()%8
 var id=""
+var seen={}          # 본 이야기: 진화 단계와 오프닝
 var record={"score":0,"ghost":""}
 # ---- 지금
 var chief_zone=-1
@@ -125,6 +126,8 @@ func load_():
 	done=int(d.get("done",0))
 	who=clampi(int(d.get("who",0)),0,7)
 	id=str(d.get("id",""))
+	var sn=d.get("seen",{})
+	if sn is Dictionary: for i in sn: seen[str(i)]=true
 	var r=d.get("record",{})
 	record={"score":int(r.get("score",0)),"ghost":str(r.get("ghost",""))}
 	if id.length()!=12: fresh_id()
@@ -146,7 +149,7 @@ func save_now():
 	dirty=0.
 	if DisplayServer.get_name()=="headless": return
 	var f=FileAccess.open(SAVE,FileAccess.WRITE)
-	if f!=null: f.store_string(JSON.stringify({"round":round_,"zones":zones,"xp":xp,"lv":lv,"coins":coins,"cards":cards,"worn":worn,"board":board,"owned":owned,"done":done,"who":who,"id":id,"record":record}))
+	if f!=null: f.store_string(JSON.stringify({"round":round_,"zones":zones,"xp":xp,"lv":lv,"coins":coins,"cards":cards,"worn":worn,"board":board,"owned":owned,"done":done,"who":who,"id":id,"record":record,"seen":seen}))
 
 # ---------- 구역
 func timed(): return game.timed
@@ -189,7 +192,7 @@ func freed(i):
 	game.tell("%s에 색이 돌아왔다! 이웃들도 돌아왔어"%ZONES[i].name)
 	game.shout("되찾았다!","b8f0a0",1.9)
 	game.audio.hit("cure",-2.)
-	game.audio.hit("evolve",-6.,1.2)
+	game.audio.jingle()
 	var b=ZONES[i].board
 	if not b in owned:
 		owned.append(b)
@@ -198,9 +201,12 @@ func freed(i):
 	game.fight.high_five()
 	if all_free():
 		final=true
-		later=5.
+		later=9.
+	trailer=4.5
 	save()
 var board_news=-1
+var trailer=0.
+const NEXT=[["별별시장의 배고픈 자판기","캔을 다 쏠 때까지 버텨야 해!"],["고가 밑의 질주자","벽을 등지고 기다리자, 찌릿!"],["윗마을을 덮은 날개","높이, 더 높이 올라가자!"],["마지막 신호, 먹통대왕","우리 동네는 우리가 지켜!"]]
 var later=0.
 
 func finished():
@@ -432,7 +438,7 @@ func touched(kind):
 func calls(dt):
 	if call==null:
 		call_t-=dt
-		if call_t<=0. and chief_zone<0 and game.fight.boss==null and game.fight.evo<=0.: new_call()
+		if call_t<=0. and chief_zone<0 and game.fight.boss==null: new_call()
 		return
 	call.left-=dt
 	var p=game.rider.pos
@@ -492,6 +498,13 @@ func run(dt,real):
 		for m in marks: m[0].visible=false
 		return
 	sticks(dt)
+	if trailer>0. and game.slowmo<=0.:
+		trailer-=dt
+		if trailer<=0. and not timed():
+			var n=-1
+			for i in [1,0,2]: if not zones[i].free and n<0: n=i
+			if all_free(): n=3
+			if n>=0: game.cinema.preview(n,NEXT[n])
 	if board_news>=0 and game.slowmo<=0. and game.note_t<=0.:
 		game.tell("새 보드 '%s'을 얻었다! 가방에서 바꿔 타자"%BOARDS[board_news].name)
 		board_news=-1
@@ -502,12 +515,13 @@ func run(dt,real):
 		calls(dt)
 		var F=game.fight
 		# 구역의 몬스터를 다 물리치면 대장이 나온다.
-		if chief_zone<0 and here>=0 and not zones[here].free and zones[here].left<=0 and F.boss==null and F.evo<=0. and F.fin<=0.:
+		if chief_zone<0 and here>=0 and not zones[here].free and zones[here].left<=0 and F.boss==null and F.fin<=0.:
 			var z=ZONES[here]
 			var f=F.captain_up(z.boss,z.lair)
 			if f!=null:
 				chief_zone=here
-				game.tell("%s 대장 %s! %s"%[z.name,z.title,z.tip])
+				game.tell("%s"%z.tip)
+				game.cinema.intro(f,"%s 대장"%z.name,z.title)
 		elif chief_zone>=0 and (F.chief==null or not F.chief.on):
 			F.chief=null
 			chief_zone=-1

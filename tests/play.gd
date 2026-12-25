@@ -26,6 +26,7 @@ func run():
 	a=load("res://main.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
+	a.cinema.instant=true
 	for i in 4: await physics_frame
 	S=a.story
 	F=a.fight
@@ -207,11 +208,62 @@ func run():
 		S.fights=q[1]
 		F.stage=1
 		F.gauge=100.
-		F.evo=0.
 		a.press_pal()
 		adv(3.5)
 		ok("%s 진화: %s"%[q[3],F.title()],S.kin==q[2] and F.stage==2)
 		F.stage=1
+	# 온누리깨비: 천둥깨비로 딱! 세 번
+	S.kin=1
+	F.stage=3
+	F.power=30.
+	F.ding=0
+	for i in 3: F.dinged()
+	ok("딱! 세 번이면 온누리",F.duty()=="온누리!")
+	a.press_pal()
+	ok("온누리깨비가 된다: %s"%F.title(),F.stage==4 and F.ult>=100.)
+	put(Vector3(2,2,34),Vector3(0,3,-8),Vector2(0,-1))
+	r.hold=true
+	adv(2.5)
+	ok("하늘을 오른다 %.0fm"%r.pos.y,r.pos.y>12. and r.sky)
+	r.hold=false
+	F.power=.01
+	adv(.2)
+	ok("힘을 다 쓰면 업혀 잔다",F.stage==1 and F.nap>5. and F.duty()=="쿨쿨" and not r.sky)
+	a.press_pal()
+	ok("자는 동안은 부탁하지 않는다",F.stage==1 and not a.cinema.on)
+	F.nap=0.
+	# 연출: 모두 끝까지 틀고, 넘기기도 해 본다
+	S.kin=0
+	var C=a.cinema
+	C.instant=false
+	for q in ["open","s2","s3","s4","e4","intro","next0","next3"]:
+		calm()
+		put(Vector3(2,.3,30),Vector3(0,0,-5))
+		adv(.2)
+		for skip in [false,true]:
+			var p1=r.pos
+			var c1=a.clock
+			var done_=[false]
+			match q:
+				"open": C.opening(func(): done_[0]=true)
+				"intro":
+					var f=F.wake("kick",Vector3(8,0,24))
+					F.stage=1
+					C.intro(f,"고가 밑 대장","왕쌩쌩이")
+				"next0","next3": C.preview(int(q[4]),S.NEXT[int(q[4])])
+				_:
+					if q[0]=="s": S.seen.erase(q[1])
+					F.stage=int(q[1])
+					C.evolve(int(q[1]),int(q[1])-1)
+			var n=0
+			while C.on and n<60*80:
+				n+=1
+				a.step(1./60.)
+				if skip and n%50==0: C.skip()
+			ok("장면 %s %s %.1f초"%[q,"넘기기" if skip else "끝까지",n/60.],not C.on and r.pos==p1 and a.clock==c1 and a.hero.visible and F.pals[F.stage].visible and n>20)
+			adv(.3)
+	F.stage=1
+	C.instant=true
 	S.kin=0
 	# 딱 맞춰 누르기
 	calm()

@@ -56,3 +56,14 @@
 - fight.gd: force()가 약점과 대장의 틈을 셈한다. captain_up(), lead(), stun_()이 구역 대장이고 parry(), threat()이 딱 피하기다. 먹통대왕은 story.final이거나 한 판에서 열넷을 잡았을 때만 나온다.
 - cel.gdshader: zone(물든 구역), hue(진화 갈래의 색). rider.gd의 TOP, JUMP, COST, fall은 보드에 따라 바뀐다.
 - tests/play.gd 추가.
+
+## 0.8 · 온 동네의 불빛 (2026-12-26)
+
+- 이유: 소유자가 그림, 움직임, 연출 열 가지와 네 번째 진화, 첫 진화 때의 감동적인 이야기를 요청했다. 2000년 앞뒤 TV 애니메이션의 그리는 방식과 연출만 따르고 인물, 이야기, 문양, 음악은 모두 새로 지었다.
+- game/cinema.gd 추가: 장면 하나가 [길이, 함수, 자막] 한 줄이다. 도는 동안 main.step()이 놀이를 멈춘다. 이야기는 story2~4(), 진화는 e_로 시작하는 함수, 오프닝은 o_, 다음 이야기는 n_, 대장 소개는 i_chief. 본 것은 story.seen에 저장한다. 자동 시험에서는 instant가 참이라 건너뛴다.
+- tools/faces.py: 주인공 얼굴을 각도 다섯, 눈매 열한 가지, 입 열 가지로 나눠 game/art/hero.png에 굽는다. 칸 자리 표(EO, MO)는 cel.gdshader와 같아야 한다. 어느 각도를 쓸지는 doll.gd face()가 고른다. 파트너 그림은 faces.png로 줄였고 20~23번 칸이 슬픈 얼굴이다.
+- tools/shapes.py: 뼈를 둘러싼 통의 방향으로 그림자를 정리하고, 움푹한 자리를 uv에 적어 주름 선을 긋는다. 인물 그늘은 main.gd가 해 쪽으로 쏜 선 하나로 정한다(shaded).
+- tools/creatures.py: pal4. 날쌘 갈래는 날개(7, 8), 힘센 갈래는 주먹(13, 14)만 보인다.
+- fight.gd: evolve()가 cinema로 넘기고 landed_evo()로 돌아온다. ding, nap, sky_path. rider.gd: sky.
+- game/backdrop.gdshader(연출 배경), game/brush.gdshader(붓 자국) 추가. film.gdshader에 memory(옛 기억).
+- tools/sound.py: heart, open, evolve8과 효과음. 이름을 붙여 부르면 그것만 굽는다.

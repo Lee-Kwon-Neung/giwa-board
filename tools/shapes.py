@@ -64,15 +64,20 @@ def flip(a,ax=2):
     return f
 def ev(f,p):
     return np.concatenate([f(p[i:i+400000]) for i in range(0,len(p),400000)])
-def mesh(f,lo,hi,h,tris):
+CREASE={}
+def mesh(f,lo,hi,h,tris,smooth=0.,crease=False):
     lo=np.array(lo,f32); hi=np.array(hi,f32); n=np.ceil((hi-lo)/h).astype(int)+1
     g=np.stack(np.meshgrid(*[lo[i]+np.arange(n[i])*h for i in range(3)],indexing='ij'),-1).reshape(-1,3).astype(f32)
     d=ev(f,g).reshape(n); assert d.min()<0,'빈 모양'; d=np.pad(d,1,constant_values=h*3)
     v,t,_,_=marching_cubes(d,0.); v=(v-1)*h+lo
     if len(t)>tris: v,t=fs.simplify(v.astype(f32),t.astype(np.int64),target_reduction=1-tris/len(t),agg=4)
     v=v.astype(f32); e=h*.6; N=np.stack([ev(f,v+V(*(e*(i==k) for i in range(3))))-ev(f,v-V(*(e*(i==k) for i in range(3)))) for k in range(3)],1); N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-9
+    if smooth:   # 그림자가 자잘하게 얼룩지지 않게 큰 덩어리의 방향을 섞는다
+        e=smooth; M_=np.stack([ev(f,v+V(*(e*(i==k) for i in range(3))))-ev(f,v-V(*(e*(i==k) for i in range(3)))) for k in range(3)],1); M_/=np.linalg.norm(M_,axis=1,keepdims=True)+1e-9; F_=N; N=N*.22+M_; N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-9
+    if crease:   # 움푹한 자리: 주름 선을 긋는다
+        e=.011; L=sum(ev(f,v+V(*(q*(i==k) for i in range(3)))) for k in range(3) for q in (e,-e))-6*ev(f,v); CREASE['v']=np.clip(-L/e,0,1).astype(f32)
     # 면 방향을 바깥으로 맞춘다
-    a,b,c=v[t[:,0]],v[t[:,1]],v[t[:,2]]; s=(np.cross(b-a,c-a)*N[t[:,0]]).sum(1); t=t.copy(); q=s<0; t[q]=t[q][:,[0,2,1]]
+    a,b,c=v[t[:,0]],v[t[:,1]],v[t[:,2]]; s=(np.cross(b-a,c-a)*(F_ if smooth else N)[t[:,0]]).sum(1); t=t.copy(); q=s<0; t[q]=t[q][:,[0,2,1]]
     ok=np.linalg.norm(np.cross(b-a,c-a),axis=1)>1e-9; return v,N.astype(f32),t[ok].astype(np.int32)
 def weights(v,bones,soft):
     """bones: [(번호, a, b)] 또는 한 번호"""
@@ -89,10 +94,19 @@ def keep(name,v,n,t,b,w,uv=None,**meta):
     if uv is not None: parts.append(q(uv,1024)); r['uv']=1
     for x in parts: s=x.tobytes(); blob.append(s); at+=len(s)
     lib[name]=r
+k_free=lambda m: int(m.get('k',0))!=9
 def part(name,f,lo,hi,h,tris,bones,soft=.03,uv=None,wf=None,small=None,**meta):
-    v,n,t=mesh(f,lo,hi,h,tris); b,w=weights(v,bones,soft)
+    beast='/' in name; pal=name[:3]=='pal' and k_free(meta); person=not beast and not name.startswith('head')
+    big=max(np.array(hi)-np.array(lo)); crease=uv is None and (pal and big>.5 or name in ('jacket','cargo','tee','hood'))
+    v,n,t=mesh(f,lo,hi,h,tris,(.040 if person else min(.09,.035*big)) if (person or pal) else 0.,crease); b,w=weights(v,bones,soft)
     if wf is not None: b,w=wf(v,b,w)
     u=uv(v) if uv else None
+    if (person or pal) and not isinstance(bones,int):   # 뼈를 둘러싼 둥근 통의 방향으로 그림자를 정리한다
+        ids=[q[0] for q in bones]; Dd=np.stack([cone(q[1],q[2],q[3] if len(q)>3 else 0.)(v) for q in bones],1); C_=[]
+        for q in bones: a_=V(*q[1]); d_=V(*q[2])-a_; tt=np.clip((v-a_)@d_/(float(d_@d_)+1e-9),0,1); C_.append(v-a_-tt[:,None]*d_)
+        W_=np.exp(-(Dd-Dd.min(1,keepdims=True))/(.05 if person else .08)); W_/=W_.sum(1,keepdims=True); P_=sum(W_[:,k:k+1]*C_[k]/(np.linalg.norm(C_[k],axis=1,keepdims=True)+1e-6) for k in range(len(bones)))
+        P_/=np.linalg.norm(P_,axis=1,keepdims=True)+1e-9; ok_=((P_*n).sum(1)>.15)[:,None]; Q_=n*.45+P_; Q_/=np.linalg.norm(Q_,axis=1,keepdims=True)+1e-9; n=np.where(ok_,Q_,n).astype(f32)
+    if crease: u=np.stack([CREASE['v'],np.zeros(len(v),f32)],1)
     if small: v=(small[0]+(v-small[0])*small[1]).astype(f32)
     keep(name,v,n,t,b,w,u,**meta); print(f'{name:16s} {len(v):5d}점 {len(t):5d}면',flush=True)
 def save(out):

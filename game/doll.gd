@@ -178,6 +178,32 @@ func apply(j):
 		seat([OL,OR][s],a,fy,fd)
 var look=null
 
+# 살아 있는 얼굴: 카메라가 보는 각도에 맞는 그림을 고른다. 바뀌는 자리에서 깜빡거리지 않게 조금 버틴다.
+var view=0
+func face(cam,cell,mouth,gaze,iris=0.):
+	var H=(sk.global_transform*Transform3D(Basis(sk.get_bone_pose_rotation(HEAD)),sk.get_bone_pose_position(HEAD))).affine_inverse()
+	var q=H*cam-Vector3(.0162,.1485,0)
+	var yaw=absf(atan2(q.z,q.x))
+	var pit=atan2(q.y,Vector2(q.x,q.z).length())
+	var k=.06
+	var want=view
+	if yaw>.98+(-k if view==2 else k): want=2
+	elif yaw>.32+(-k if view in [1,2] else k): want=1
+	elif pit>.42+(-k if view==3 else k): want=3
+	elif pit<-.30-(-k if view==4 else k): want=4
+	else: want=0
+	view=want
+	var A=[0.,.628,1.396,0.,0.][view]
+	var P=[0.,0.,0.,.524,-.489][view]
+	shade("head_in",H)
+	shade("look_from",q.normalized())
+	shade("view",view)
+	shade("slip",Vector2((sin(yaw)-sin(A))*.50,(sin(pit)-sin(P))*.46))
+	shade("cell",float(cell))
+	shade("mouth",float(mouth))
+	shade("gaze",gaze)
+	shade("iris",iris)
+
 func shade(name_,v):
 	for i in body.mesh.get_surface_count():
 		var m=body.get_surface_override_material(i)

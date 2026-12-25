@@ -2,7 +2,7 @@
 """음악, 효과음, 목소리 굽기: python tools/sound.py
 필요한 것: numpy, scipy, soundfile, fluidsynth, ffmpeg. 악기는 MuseScore_General_Full.sf3(MIT, 데비안 musescore-general-soundfont).
 멜로디는 이 게임을 위해 새로 썼고, 효과음은 모두 계산으로 만든 소리다."""
-import numpy as np, os, struct, subprocess, tempfile, soundfile as sf, random
+import sys, numpy as np, os, struct, subprocess, tempfile, soundfile as sf, random
 from scipy.signal import butter, sosfilt, fftconvolve
 R=44100; OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','game','sound'); SF=os.environ.get('SF2','/usr/share/sounds/sf3/MuseScore_General_Full.sf3')
 rng=np.random.default_rng(7); T=lambda s: np.arange(int(R*s))/R
@@ -202,4 +202,47 @@ def jingle():
     s.tune(4,t,'G6/1 D6/.5 E6/.5 G6/.5 A6/.75 F#6/.75 G6/4',118); s.tune(8,t,'B5/1 B5/.5 C6/.5 E6/.5 F#6/.75 D6/.75 B5/4',104)
     for u in (4,4.5,5,5.25,5.5,5.75): s.put(9,t+u,38,.1,100)
     s.render('evo',{0:(34,112,64,8),1:(11,76,84,50),2:(30,76,40,24),3:(48,92,64,60),4:(56,104,60,50),8:(61,90,76,50),9:(16,112,64,18)},12,150,False,'4',1.6)
-if __name__=='__main__': os.makedirs(OUT,exist_ok=True); fx(); song(); boss(); jingle()
+def heart():
+    """첫 진화 이야기: 피아노 한 대로 시작해 현이 겹치고, 끝에서 환하게 열린다. 새로 쓴 곡"""
+    s=Song(11); ch=['C','G','Am','Em','F','C','Dm','G','C','G','Am','Em','F','G','C','C']
+    for i,b in enumerate(ch):
+        q=CH[b].split(); r=N(q[0]); iv=[int(x) for x in q[1:]]; t=i*4
+        for k,x in enumerate((0,iv[2],12,12+iv[1],12+iv[2],12+iv[1],12,iv[2])): s.put(0,t+k*.5,r+12+x,.9,46+i*1.6+(6 if k==0 else 0))
+        if i>=4: [s.put(1,t,r+24+x,4.,34+i*3.2) for x in iv]
+        if i>=8: s.put(2,t,r,4.,40+i*3); s.put(4,t,r+24+iv[2],4.,30+i*3)
+        if i>=12: [s.put(9,t+u,36,.3,60+i*2) for u in (0,2)]; s.put(9,t+3.5,49 if i in (13,) else 42,.6,70)
+    L=['r/1 E5/1 G5/1 C6/1','B5/1.5 A5/.5 G5/2','r/1 C5/1 E5/1 A5/1','G5/1.5 F5/.5 E5/2','r/.5 A5/.5 G5/.5 F5/.5 C5/1 F5/1','E5/1.5 D5/.5 C5/2','D5/1 F5/1 A5/1 D6/1','B5/3 r/1','E6/1.5 D6/.5 C6/1 G5/1','D6/1.5 C6/.5 B5/1 G5/1','C6/1 E6/1 A6/1 G6/1','E6/2 B5/2','A5/.5 C6/.5 F6/1 E6/1 C6/1','D6/1 G6/1 B6/1 G6/1','C7/3 G6/1','E6/4']
+    for i,l in enumerate(L): s.tune(3 if i<8 else 5,i*4,l,74+i*2.4); (s.tune(3,i*4,l,60,-12) if i>=8 else 0)
+    s.render('heart',{0:(0,96,64,60),1:(48,86,54,70),2:(43,80,64,50),3:(0,104,64,56),4:(60,60,80,60),5:(48,96,64,66),9:(48,80,64,50)},64,80,False,'4',2.)
+def opening():
+    """오프닝: 번개동 질주의 후렴을 20초로. 새로 쓴 곡"""
+    s=Song(13); ch=['Em','D','C','D','G','D','Em','C','G','Bm','C','D','G']
+    for i,b in enumerate(ch): s.band(i,b,0 if i<2 else (3 if i<4 else 2))
+    L=['E5/1 G5/1 B5/2','A5/1 F#5/1 D6/2','C6/.5 B5/.5 C6/.5 E6/.5 G6/1 E6/1','D6/.5 E6/.5 F#6/.5 G6/.5 A6/2','B5/1 D6/.5 B5/.5 r/.5 A5/.5 G5/.5 A5/.5','A5/1.5 F#5/.5 A5/1 D6/1','E6/.75 D6/.75 B5/.5 G5/.5 B5/1 E6/.5','G6/1 E6/.5 C6/1 E6/.5 D6/1','B5/1 D6/.5 G6/1 F#6/.5 D6/1','F#6/.75 D6/.75 B5/.5 F#6/1 D6/1','E6/.5 D6/.5 C6/.5 E6/1 G6/.5 E6/1','F#6/1 D6/1 A6/1 F#6/1','G6/4']
+    for i,l in enumerate(L): s.tune(4,i*4,l,110); s.tune(5,i*4,l,84,-12)
+    s.render('open',{0:(34,112,64,8),1:(11,54,90,40),2:(30,72,36,22),3:(48,76,64,60),4:(81,92,64,46),5:(29,74,78,40),6:(4,78,50,46),7:(29,60,94,24),9:(16,112,64,18)},len(ch)*4,164,False,'4',1.2)
+def evolution():
+    """진화 장면(8초): 심장 소리처럼 뛰다가 치솟고, 이름이 뜰 때 활짝 터진다. 새로 쓴 곡"""
+    s=Song(17)
+    for i,b in enumerate(('Em','C','D','Bm','C','D')):
+        r=N(CH[b].split()[0]); t=i*2; mn='m' in b
+        for j in range(4): s.put(0,t+j*.5,r,.4,96+i*4)
+        [s.put(3,t,r+24+x,1.95,70+i*9) for x in (0,3 if mn else 4,7,12)]
+        for j in range(8): s.put(1,t+j*.25,r+36+[0,3 if mn else 4,7,12][j%4]+(12 if i>3 else 0),.25,56+i*6)
+        for j in range(4 if i<4 else 8): s.put(9,t+j*(.5 if i<4 else .25),(41 if j%2 else 36) if i<4 else 38,.2,70+i*7)
+        if i>1: [s.put(2,t+j*.5,n,.4,88+i*4) for j in range(4) for n in (r+12,r+19)]
+    s.tune(4,0,'B4/1 E5/1 G5/1 E5/1 A5/1 F#5/1 B5/1 D6/1 E6/.5 G6/.5 C7/1 A6/.5 B6/.5 D7/1',98)
+    t=12.5
+    for u,b,d in ((0,'G',1.5),(1.5,'C',1.),(2.5,'D',1.5),(4,'G',5)): r=N(CH[b].split()[0]); [s.put(c,t+u,r+12+x,d,112) for c in (2,3) for x in (0,7,12,16)]; s.put(0,t+u,r,d,118); s.put(9,t+u,36,.2,124); s.put(9,t+u,49,1.,118)
+    s.tune(4,t,'G6/1 D6/.5 E6/.5 G6/.5 A6/.75 F#6/.75 G6/5',118); s.tune(8,t,'B5/1 B5/.5 C6/.5 E6/.5 F#6/.75 D6/.75 B5/5',104)
+    s.render('evolve8',{0:(34,112,64,8),1:(11,76,84,50),2:(30,76,40,24),3:(48,96,64,60),4:(56,104,60,50),8:(61,90,76,50),9:(16,112,64,18)},21,150,False,'4',1.)
+def eight():
+    """0.8에서 더한 효과음과 온누리깨비 목소리"""
+    boom=lambda d,a,b,k: np.exp(-T(d)*k)*sweep(a,b,d); crack=lambda d,k: np.exp(-T(d)*k)*noise(d); bell=lambda f,d,k: np.exp(-T(d)*k)*sum(a*np.sin(2*np.pi*f*m*T(d)) for m,a in ((1,1),(2,.4),(3.01,.2),(5.4,.08)))
+    save('beat',seq((0,boom(.35,70,38,9),1.),(.26,boom(.30,60,34,10),.7)),.7)
+    save('ribbon',verb(bp(noise(.9),1500,9000)*np.sin(np.pi*T(.9)/.9)**2*.7+.4*sweep(500,2600,.9)*np.sin(np.pi*T(.9)/.9)**2,.5,.3),.5)
+    save('lamp',verb(seq((0,bell(1760,.5,7),.7),(.05,bell(2637,.6,6),.6)),.7,.3),.45)
+    save('piece',verb(seq((0,crack(.05,26),.7),(.01,bell(988,.35,9),.7),(.02,boom(.2,190,90,14),.6)),.4,.2),.6)
+V4=([(0,500),(.35,800),(1,520)],[(0,950),(.35,1250),(1,1900)]); save('v_pal4',verb(say(.95,[(0,230),(.3,330),(1,280)],*V4,.10)+.45*say(.95,[(0,345),(.3,495),(1,420)],*V4,.10)+.35*say(.95,[(0,115),(.3,165),(1,140)],*V4,.15),1.0,.32),.8)
+if __name__=='__main__' and len(sys.argv)>1: [globals()[q]() for q in sys.argv[1:]]; sys.exit()
+if __name__=='__main__': os.makedirs(OUT,exist_ok=True); fx(); song(); boss(); jingle(); heart(); opening(); evolution(); eight()
