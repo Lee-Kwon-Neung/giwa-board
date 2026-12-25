@@ -128,6 +128,7 @@ func load_():
 	id=str(d.get("id",""))
 	var sn=d.get("seen",{})
 	if sn is Dictionary: for i in sn: seen[str(i)]=true
+	bond=maxf(0.,float(d.get("bond",0.)))
 	var r=d.get("record",{})
 	record={"score":int(r.get("score",0)),"ghost":str(r.get("ghost",""))}
 	if id.length()!=12: fresh_id()
@@ -138,6 +139,61 @@ func fresh_id():
 	for i in 12: id+="abcdefghijkmnpqrstuvwxyz23456789"[randi()%32]
 
 func save(): dirty=.6
+
+# ---------- 둘 사이
+const BOND=["아직 서먹","친구","단짝","가족 같은 사이","둘도 없는 사이"]
+const STEP=[0.,15.,45.,90.,160.]
+var bond=0.
+var bond_t={}
+func close(): 
+	var n=0
+	for i in 5: if bond>=STEP[i]: n=i
+	return n
+func bond_up(kind,n):
+	# 같은 놀이만 되풀이하면 조금만 오른다.
+	var was=close()
+	bond+=n if bond_t.get(kind,0.)<=0. else n*.15
+	bond_t[kind]=25.
+	if close()>was:
+		game.shout(BOND[close()]+"!","ff9ac0",1.6)
+		game.tell("찌릿과 더 친해졌다! 파트너의 힘이 세진다")
+		game.audio.hit("evolve",-8.,1.25)
+	save()
+
+# [솔이, 파트너] 한마디씩. 파트너의 말은 단계마다 성격이 다르다: 장난꾸러기, 허세 부리는 형, 말수 적은 보호자, 신비로운 수호자
+const CHAT={
+"win":[["봤어? 봤지?","또 해! 또 해!"],["나 좀 멋있었다!","흥, 내가 더 멋져!"],["해냈다!","...잘했다."],["우리 최고지?","별들도 보았다."]],
+"perfect":[["완벽해!","우와아!"],["딱 맞았어!","내가 가르쳤지!"],["느낌 왔어!","...음, 좋아."],["방금 그거!","바람이 웃었다."]],
+"bail":[["아야야... 안 아파!","코피 나! 진짜야?"],["이, 일부러 그런 거야!","푸하하! 다시 해 봐!"],["괜찮아, 진짜로.","...손 잡아."],["으... 하늘이 도네.","넘어진 만큼 강해진다."]],
+"벚꽃":[["벚꽃이다!","먹어도 돼?"],["예쁘다...","꽃보다 나지?"],["봄이네.","...따뜻하군."],["소원 빌자!","꽃잎이 길을 알려 준다."]],
+"소나기":[["으악, 비다!","첨벙첨벙!"],["머리 다 젖어!","번개는 내 친구야!"],["우산 없는데!","...내 뒤로 와."],["그날 같다.","우리가 처음 만난 비다."]],
+"첫눈":[["눈이다!","하얀 거 뭐야?"],["눈싸움 할래?","봐주기 없기다!"],["춥다...","...갈기 덮어."],["조용하네.","온 동네가 숨을 쉰다."]],
+"base":[["우리 기지다!","소파 내 거!"],["좀 쉬자.","난 안 지쳤는데?"],["여기 오면 편해.","...지키고 있겠다."],["별 잘 보인다.","저 별이 너다."]],
+"pet":[["옳지, 옳지.","더! 거기 더!"],["귀여운데?","귀, 귀엽다니!"],["갈기 폭신해.","...나쁘지 않군."],["따뜻하다.","네 손이 더 따뜻하다."]],
+"snack":[["떡꼬치 먹을래?","냠냠냠!"],["하나만 줄게.","두 개 줘!"],["많이 먹어.","...맛있군."],["이거 좋아하지?","그 맛이 그리웠다."]],
+"hug":[["안아 줄게!","찌이릿!"],["가끔은 괜찮지?","오늘만이다!"],["든든해.","...언제까지나."],["고마워.","나야말로 고맙다."]],
+"idle":[["안 무서워, 하나도.","나는 조금 무서워!"],["다음엔 어디 갈까?","제일 높은 데!"],["조용하네.","...좋은 날이다."],["같이 있으니까 좋다.","늘 곁에 있다."]]}
+var chat_t=0.
+var reply=null
+func chat(kind,force=false):
+	if game.mode!="play" or game.cinema.on or not CHAT.has(kind) or chat_t>0. and not force: return
+	chat_t=9.
+	var F=game.fight
+	var w=CHAT[kind][F.stage-1]
+	var H=game.hero
+	game.bubble(func(): return H.global_position+H.global_basis.y*1.95,w[0],"fff6dc",1.25)
+	reply=[1.2,w[1]]
+func talk(dt):
+	chat_t-=dt
+	for k in bond_t: bond_t[k]-=dt
+	if reply!=null:
+		reply[0]-=dt
+		if reply[0]<=0.:
+			var F=game.fight
+			game.bubble(func(): return F.pal_at+Vector3(0,[0.,1.5,2.35,3.3,2.8][F.stage],0),reply[1],["","c8f0ff","ffe8a0","e0e4ff","fff3c0"][F.stage],2.0)
+			game.audio.voice("pal%d"%F.stage,-14.)
+			F.glad=maxf(F.glad,1.)
+			reply=null
 func save_tick(real):
 	if dirty>0.:
 		dirty-=real
@@ -149,7 +205,7 @@ func save_now():
 	dirty=0.
 	if DisplayServer.get_name()=="headless": return
 	var f=FileAccess.open(SAVE,FileAccess.WRITE)
-	if f!=null: f.store_string(JSON.stringify({"round":round_,"zones":zones,"xp":xp,"lv":lv,"coins":coins,"cards":cards,"worn":worn,"board":board,"owned":owned,"done":done,"who":who,"id":id,"record":record,"seen":seen}))
+	if f!=null: f.store_string(JSON.stringify({"round":round_,"zones":zones,"xp":xp,"lv":lv,"coins":coins,"cards":cards,"worn":worn,"board":board,"owned":owned,"done":done,"who":who,"id":id,"record":record,"seen":seen,"bond":bond}))
 
 # ---------- 구역
 func timed(): return game.timed
@@ -244,7 +300,7 @@ func trick():
 	tricks+=1.
 	fights*=.97
 func choose(): kin=1 if tricks>fights*2.2 else 2
-func pal_power(): return (1.+.06*(lv-1))*[1.,.85,1.55][kin]
+func pal_power(): return (1.+.06*(lv-1)+.04*close())*[1.,.85,1.55][kin]
 func pal_wait(): return [1.,.62,1.12][kin]
 
 func has(i):
@@ -483,7 +539,7 @@ func headline():
 	if chief_zone>=0: return ZONES[chief_zone].tip
 	if final: return "먹통대왕이 온다!" if F.boss==null else "먹통대왕을 물리치자!"
 	if here>=0 and not zones[here].free: return "%s 정화 %d/%d"%[ZONES[here].name,NEED-zones[here].left,NEED]
-	if rest>0.: return "번개동의 평화로운 한때"
+	if rest>0.: return "번개동의 평화로운 한때" if seen.has("base") else "옥상 어딘가에 비밀기지가 있대"
 	return "물든 구역을 되찾자"
 
 func run(dt,real):
@@ -497,6 +553,11 @@ func run(dt,real):
 	if game.mode!="play":
 		for m in marks: m[0].visible=false
 		return
+	if not seen.has("fun") and game.fight.can_play() and game.note_t<=0. and not timed():
+		seen["fun"]=true
+		save()
+		game.tell("멈춰 서면 찌릿과 놀 수 있어! 보라색 단추나 찌릿을 눌러 보자" if game.hud.seen_touch else "멈춰 서면 찌릿과 놀 수 있어! K를 눌러 보자")
+	talk(dt)
 	sticks(dt)
 	if trailer>0. and game.slowmo<=0.:
 		trailer-=dt

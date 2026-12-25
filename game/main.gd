@@ -4,7 +4,7 @@ const Town=preload("res://town.gd")
 const Rider=preload("res://rider.gd")
 const Hero=preload("res://hero.gd")
 const Kit=preload("res://kit.gd")
-const VERSION="v0.9"
+const VERSION="v1.0"
 var town
 var rider
 var hero
@@ -60,6 +60,7 @@ var weather=""
 var wade=0.
 var tint=Vector3.ONE  # 장소마다 다른 색
 var story
+var base_          # 옥상 비밀기지
 var cinema
 var blaze=0.      # 온 동네 불이 한꺼번에 켜진 순간
 var drama=0.      # 큰 점프에서 아래로 내려가는 카메라
@@ -126,6 +127,8 @@ func _ready():
 	add_child(props)
 	props.setup(self)
 	make_sky()
+	base_=load("res://base.gd").new()
+	add_child(base_)
 	crowd=load("res://crowd.gd").new()
 	add_child(crowd)
 	crowd.setup(self)
@@ -150,6 +153,7 @@ func _ready():
 	film.material.shader=load("res://film.gdshader")
 	lens.add_child(film)
 	story.setup(self)
+	base_.setup(self)
 	ghost_run=load("res://ghost.gd").new()
 	add_child(ghost_run)
 	ghost_run.setup(self)
@@ -291,8 +295,8 @@ func pop(o,s,col,big=1.):
 	pops.append([o,s,0.,col,big,false])
 	if pops.size()>14: pops.pop_front()
 
-func bubble(o,s,col):
-	pops.append([o,s,0.,col,1.,true])
+func bubble(o,s,col,life=1.5):
+	pops.append([o,s,0.,col,1.,true,life])
 	if pops.size()>14: pops.pop_front()
 
 func buzz(ms):
@@ -334,6 +338,16 @@ func on_did(what,data):
 			hero.play("hit")
 			hero.sting=.8
 			puff(rider.pos+Vector3(0,.7,0),12,Color("b08aff"),5.,.26)
+		"bail":
+			shout(["데구르르!","쿵!","우다다!"][data],"ffb04a",1.4)
+			shake=.7
+			buzz(80)
+			combo.clear()
+			base=0
+			hero.sting=.7
+			puff(rider.pos+Vector3(0,.3,0),12,Color("d8d0ea"),4.,.28)
+			fight.fret()
+			story.chat("bail")
 		"rail":
 			combo.append(data+" 타기")
 			base+=150
@@ -341,7 +355,7 @@ func on_did(what,data):
 			fight.fill(2.5)
 			stop=maxf(stop,.03)
 			kick=maxf(kick,.35)
-			shout(["촤아악!","끼이익!","스르륵!"][randi()%3],"9ff2ff")
+			shout(["촤아악!","끼이익!","스르륵!"][randi()%3] if data in rider.SKY else rider.GRINDS[rider.grind_kind]+"!","9ff2ff")
 		"land":
 			story.landed(data)
 			if rider.perfect:
@@ -360,21 +374,23 @@ func on_did(what,data):
 				shout("딱!","7ff4ff",1.8)
 				audio.hit("ready",-7.,1.4)
 				hero.glad=.8
+				story.chat("perfect")
 				fight.rings.append([rider.pos+rider.n*.1,rider.n,0.,.4,4.,"7ff4ff",.3])
 				burst(rider.pos+Vector3(0,.3,0),1.3,Color("7ff4ff"))
 				data=minf(data,.4)
 			if rider.on_wall(): hero.plant=.55
+			hero.ollie=9.
 			shake=maxf(shake,data*.7)
 			puff(rider.pos,int(3+data*10),Color("d8d0ea"),1.5+data*4.,.24)
 			hero.thump=clampf(data*1.3,.2,1.)
-			if combo.size()>=3 and data<.62 and randf()<.6: hero.play("yes")
+			if combo.size()>=3 and data<.62 and randf()<.6: hero.play("nose" if randf()<.5 else "yes")
 			if data>.45:
 				fight.rings.append([rider.pos+rider.n*.08,rider.n,0.,.32,1.6+data*2.4,"ffffff",.22])
 				if data>.62:
 					stop=maxf(stop,.045)
 					buzz(25)
 					shout("쿵!","fff3d6",1.2)
-					if randf()<.55 and rider.v.length()>5.:
+					if randf()<.55 and rider.v.length()>5. and rider.bail<=0.:
 						# 넘어질 뻔했지만 버틴다.
 						hero.wob=.95
 						shout("휘청!","ffb04a",1.1)
@@ -385,6 +401,7 @@ func on_did(what,data):
 		"jump":
 			puff(rider.pos,4,Color("d8d0ea"),1.6,.18)
 			hero.pop=1.
+			hero.ollie=0.
 			fight.pal_hop=1.
 			if data:
 				hero.plant=.3
@@ -411,7 +428,7 @@ func on_did(what,data):
 			shake=.4
 		"flip":
 			hero.shout=.35
-			fight.pal_flip=1.
+			fight.copy(rider.trick)
 			story.flipped()
 		"back": tell("파트너가 건져 줬다!")
 		"empty": tell("기운이 모자라! 묘기로 채우자")
@@ -559,6 +576,7 @@ func step(real):
 	fight.run(delta)
 	props.run(delta)
 	story.run(delta,real)
+	base_.run(delta)
 	ghost_run.run(delta)
 	if timed and mode=="play":
 		var was=left
@@ -586,6 +604,7 @@ func season(dt):
 	if now!=weather:
 		weather=now
 		if mode=="play" and now!="" and not cinema.on: tell({"벚꽃":"벚꽃이 날린다! 봄이다","소나기":"소나기다! 물웅덩이로 첨벙!","첫눈":"첫눈이다! 소원 빌어!"}[now])
+		if mode=="play" and now!="": story.chat(now)
 	sky.visible=weather!="" and mono<=0.
 	var m=sky.material_override
 	m.set_shader_parameter("now",Vector3(rainy,petal*.9 if rainy<=0. else 0.,snowy))
@@ -676,6 +695,7 @@ func hours(dt):
 	C.set_shader_parameter("sky_lo",mix3.call("e4f2ee","f6b48a","9a70b0"))
 	C.set_shader_parameter("sky_hi",mix3.call("6aaee0","8a6aa8","232c66"))
 	C.set_shader_parameter("dim",dim)
+	town.leaf_mat.set_shader_parameter("day",(1.-lamp)*(1.-rainy))
 	town.puddles.material_override.set_shader_parameter("lamp",lamp)
 	film.material.set_shader_parameter("mood",Vector3(1.04,1.02,.96)*when.x+Vector3(1.10,.97,.90)*when.y+Vector3(.92,.97,1.10)*when.z)
 	town.pool_mat.albedo_color=Color(lamp,lamp,lamp)
@@ -697,6 +717,8 @@ func speed_watch(delta):
 		fine=false
 		sun.shadow_enabled=false
 		town.puddles.visible=false
+		town.leaves.visible=false
+		Kit.CEL.set_shader_parameter("worn",0.)
 		sky.multimesh.visible_instance_count=170
 		Kit.CEL.set_shader_parameter("wet",0.)
 		get_viewport().msaa_3d=Viewport.MSAA_DISABLED
@@ -752,6 +774,12 @@ func place(delta):
 		hero.view_at=cam_at
 		hero.pose(beat,rider)
 		beat=0.
+		if hero.drag_:
+			hero.drag_=false
+			if mode=="play": audio.hit("drag",-12.)
+		if hero.catch_:
+			hero.catch_=false
+			audio.hit("catch",-6.,randf_range(.95,1.1))
 	smear=maxf(0.,smear-delta*5.)
 	hero.scale=Vector3(1.-.16*smear,1.-.10*smear,1.+.55*smear)
 	hero.talking=audio.speaking()
@@ -764,7 +792,11 @@ func place(delta):
 		var a=rider.pos+Vector3(0,1.1,0)
 		shady=1. if fine and rider.ray(a,a+sun.global_basis.z*60.)!=null else 0.
 	shade_now=move_toward(shade_now,shady*.7,delta*6.)
-	for o in [hero.doll]+fight.pals.slice(1): o.shade("shaded",shade_now)
+	for o in [hero.doll]+fight.pals.slice(1):
+		o.shade("shaded",shade_now)
+		# 해를 등지면 머리카락과 어깨 가장자리가 빛난다.
+		o.shade("back_to",sun.global_basis.z)
+		o.shade("back_c",Vector3(1.,.93,.74)*.55*when.x+Vector3(1.,.66,.36)*.95*when.y+Vector3(.60,.74,1.)*.55*when.z)
 	# 빠른 동작에는 색 잔상이 남는다.
 	ghost_t-=delta
 	for g in ghosts:
@@ -846,7 +878,8 @@ func watch(real,delta):
 		var f=1.-fight.fin/fight.FIN
 		var o3=rider.pos+Vector3(0,1.25,0)
 		var a=yaw+PI-.55+f*2.4 if f<.62 else yaw+.25
-		var d=(lerpf(2.4,4.2,smoothstep(.1,.6,f)) if f<.62 else lerpf(5.,8.5,smoothstep(.62,.8,f)))*(1.25 if port else 1.)
+		var d=(lerpf(2.4,4.2,smoothstep(.1,.6,f)) if f<.62 else lerpf(5.,8.5,smoothstep(.62,.8,f)))*(1.25 if port else 1.)*([0.,.85,1.05,1.5,1.2][fight.stage] if f<.62 else 1.)
+		if f<.62: o3=o3.lerp(fight.pal_at+Vector3(0,fight.WAIST[fight.stage],0),.5)
 		var y=lerpf(-.35,.5,smoothstep(0.,.6,f)) if f<.62 else 2.2
 		var at_=o3+Vector3(sin(a)*d,y,cos(a)*d)
 		var block=rider.ray(o3,at_)
@@ -872,16 +905,17 @@ func tally(delta):
 	note_t-=delta
 	for w in words: w[1]+=delta
 	for p in pops: p[2]+=delta
-	pops=pops.filter(func(p): return p[2]<(1.5 if p[5] else .7))
+	pops=pops.filter(func(p): return p[2]<(p[6] if p[5] else .7))
 	words=words.filter(func(w): return w[1]<.85)
 	if words.size()>4: words=words.slice(-4)
-	if rider.state=="ground" and not rider.on_wall(): rest+=delta
+	if rider.state=="ground" and not rider.on_wall() and rider.manual<=0.: rest+=delta
 	else: rest=minf(rest,.0)
 	if combo.size()+base>0 and rest>1.1:
 		var win=base*many()
 		score+=win
 		if win>best: best=win
 		last=[win,combo.size(),0.]
+		if combo.size()>=4: story.chat("win")
 		if combo.size()>=5: fight.high_five()
 		if combo.size()>=4: shout(["좋았어!","끝내준다!","신들렸다!"][mini(2,int(combo.size()/4)-1)],"ffd257",1.5)
 		combo.clear()

@@ -77,3 +77,15 @@
 - game/doll.gd: wear "hero" 한 벌. game/hero.gd: LOOK, 허리 끈 대신 목도리 두 가닥.
 - cel.gdshader: hue는 이제 각도가 아니라 켜고 끄는 값이다. 푸른색만 주황으로 바꿔 목도리와 금색은 그대로 둔다.
 - tests/play.gd: 묘기 의뢰 시험이 앞 의뢰의 묘기 수에 따라 가끔 실패하던 것을 고쳤다. 게임의 문제는 아니었다.
+
+## 1.0 · 리마스터 (2026-12-26)
+
+- 이유: 소유자가 캐릭터와 파트너의 매력, 보드 모션, 상호작용, 그래픽을 리마스터 수준으로 올리자고 했고, 제안한 서른 가지를 모두 골랐다.
+- 네모 글자: BlackHanSans에 말줄임표(U+2026)가 없었다. 대사를 점 세 개로 바꾸고, 없는 글자는 EastSeaDokdo에서 빌린다(hud.gd _ready). tests/play.gd가 모든 .gd의 글자를 검사한다.
+- game/rider.gd: TRICKS 표와 choose()(누르는 방향과 높이로 묘기 고르기), GRINDS와 grind_kind, manual, stall, bail과 wipe(), 세 번 차고 한숨 미끄러지는 glide.
+- game/hero.gd: pose()를 새로 썼다. 보드(board), 판(plank), 발(place, offs)이 따로 움직인다. ollie는 뛴 뒤 흐른 시간, off는 보드에서 내려선 정도, absorb는 턱을 넘을 때 무릎이 받는 높이다. 넘어지는 자세는 tumble().
+- game/doll.gd: big으로 뼈마다 크기를 정하고, 팔다리는 관절 거리에 맞춰 늘어난다. 주인공 다리는 LEG배.
+- tools/faces.py: BIG이 참인 동안 눈매를 크게 그린다.
+- game/fight.gd: play_with()와 playing()(같이 놀기), copy()(묘기 따라 하기), backstage()(필살기 배경). story.gd: bond(친한 정도, 저장됨), CHAT(주고받는 말).
+- game/base.gd 추가: 비밀기지. game/leaf.gdshader 추가: 잎 그림자. cel.gdshader: worn(낡은 자국), back_to와 back_c(등 뒤 빛).
+- tools/sound.py board(): snap, tadak, catch, drag.

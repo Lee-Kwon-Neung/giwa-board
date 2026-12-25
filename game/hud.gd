@@ -19,6 +19,9 @@ var hold={}      # 손가락 -> 단추
 var seen_touch=false
 
 func _ready():
+	var f_=BIG
+	var spare_: Array[Font]=[BRUSH]
+	f_.fallbacks=spare_   # 없는 글자는 붓글씨에서 빌려 네모가 나오지 않게 한다
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	seen_touch=DisplayServer.is_touchscreen_available()
@@ -344,8 +347,10 @@ func partner():
 		var q=1.-F.fin/F.FIN
 		if q>.68:
 			draw_set_transform(Vector2(size.x*.5,size.y*.76),-.06,Vector2.ONE*(1.+maxf(0.,.78-q)*9.))
-			txt(BIG,Vector2(3*u,4*u),"번개동 합체 필살!",44,RED,14)
-			txt(BIG,Vector2.ZERO,"번개동 합체 필살!",44,Color.WHITE,10)
+			var word=F.SAY_FIN[F.stage]
+			var big_=minf(44.,size.x*.90/maxf(1.,BIG.get_string_size(word,0,-1,int(44*u)).x)*44.)
+			txt(BIG,Vector2(3*u,4*u),word,big_,RED,14)
+			txt(BIG,Vector2.ZERO,word,big_,Color.WHITE,10)
 			draw_set_transform(Vector2.ZERO)
 
 func cutin():
@@ -394,12 +399,15 @@ func pops():
 				draw_rect(Rect2(p+Vector2(-19,6)*u,Vector2(38*clampf(f.hp/f.max,0.,1.),3)*u),RED)
 		elif f.open>0.: txt(BIG,p,"지금!",24+4*sin(game.t*18.),GOLD,9)
 	for p in game.pops:
-		if cam.is_position_behind(p[0]): continue
-		var o=cam.unproject_position(p[0])*size/Vector2(get_viewport_rect().size)
+		var at=p[0].call() if p[0] is Callable else p[0]   # 말풍선은 말하는 이를 따라간다
+		if cam.is_position_behind(at): continue
+		var o=cam.unproject_position(at)*size/Vector2(get_viewport_rect().size)
 		if p[5]:
 			var n=int(16*u)
 			var w=BIG.get_string_size(p[1],0,-1,n).x
-			var k=minf(1.,p[2]*10.)*minf(1.,(1.5-p[2])*8.)
+			var k=minf(1.,p[2]*10.)*minf(1.,(p[6]-p[2])*8.)
+			o.x=clampf(o.x,w*.5+16*u,size.x-w*.5-16*u)
+			o.y=clampf(o.y,170*u,size.y-20*u)
 			draw_set_transform(o,0.,Vector2.ONE*k)
 			for e in [[3.*u,INK],[0.,Color(p[3])]]:
 				var b=StyleBoxFlat.new()
@@ -502,6 +510,10 @@ func down(p,id):
 			from=p
 			game.stick=Vector2.ZERO
 			return
+	# 서 있을 때 파트너를 직접 만지면 논다.
+	if game.fight.can_play():
+		var o_=game.cam.unproject_position(game.fight.pal_at+Vector3(0,.7,0))*size/Vector2(get_viewport_rect().size)
+		if p.distance_to(o_)<80*u: return game.fight.play_with()
 	if look<0:
 		look=id
 		look_at_=p

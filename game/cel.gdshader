@@ -30,6 +30,9 @@ uniform float rain = 0.0;
 uniform float snow = 0.0;
 uniform vec4 zone[3];               // 물든 구역: 가운데 x, z, 반지름, 물든 정도
 uniform float hue = 0.0;            // 0이 아니면 힘센 갈래의 색
+uniform vec3 back_to = vec3(0.0,1.0,0.0); // 해가 있는 쪽
+uniform vec3 back_c = vec3(0.0);          // 등 뒤 빛의 색과 세기
+uniform float worn = 1.0;           // 벽과 바닥의 낡은 자국
 uniform float clean = 0.0;          // 1이면 원래 물건만 남긴다
 uniform vec4 spark[3];              // 번쩍이는 빛: 자리와 세기
 uniform vec4 spark_c[3];
@@ -47,6 +50,13 @@ void fragment(){
 	if(actor > 0.5 && k == 0){ line = smoothstep(0.42, 0.50, u.x)*step(u.y, 0.001)*clamp(0.02/max(0.0001,away*0.0016),0.0,1.0); crease = false; }
 	if(scene){ // 물감 얼룩과 붓자국
 		vec2 q = u*vec2(0.55, 0.38)+wp.y*0.11; float b1 = noise(q*0.7+3.0); float b2 = noise(vec2(q.x*3.1+q.y, q.y*7.0)); paint = (b1-0.5)*0.75+(b2-0.5)*0.45+(noise(q*19.0)-0.5)*0.22*near; c *= 1.0+paint*0.30; c = mix(c, c*vec3(1.10,1.0,0.86), clamp(paint*1.6,0.0,1.0)); c = mix(c, c*vec3(0.88,0.97,1.14), clamp(-paint*1.6,0.0,1.0));
+	}
+	if(worn > 0.5 && away < 42.0 && (k == 2 || k == 3 || k == 4 || k == 12 || k == 16 || k == 23)){ // 빗물 자국, 이끼, 금, 덧바른 자리
+		float fadeo = 1.0-smoothstep(28.0, 42.0, away);
+		if(k != 4){ float drip = noise(vec2(u.x*3.1+COLOR.r*9.0, u.y*0.16))*0.7+noise(vec2(u.x*9.0, u.y*0.5))*0.3; c = mix(c, c*vec3(0.80,0.79,0.82), smoothstep(0.60,0.66,drip)*0.75*fadeo);
+			float moss = noise(u*vec2(2.2,3.4)+7.0); c = mix(c, c*vec3(0.62,0.78,0.60), step(u.y+0.55*(1.0-moss), 0.62)*step(0.0,u.y)*0.70*fadeo); }
+		float patch_ = noise(floor(u*vec2(0.55,0.42))*3.7+1.0); c *= 1.0-0.07*step(0.72, patch_)*fadeo;
+		float cr = abs(noise(u*0.75+vec2(3.0,9.0))*0.72+noise(u*2.7)*0.28-0.5); line = 0.0; c = mix(c, c*0.62, (1.0-smoothstep(0.0025,0.0065+px*0.35,cr))*step(0.56,noise(u*0.23+4.0))*near*fadeo*0.8);
 	}
 	if(k == 1){ // 골판 지붕
 		float a = fract(u.x/0.3); c *= mix(0.72, 1.08, smoothstep(0.1, 0.3, a)*(1.0-smoothstep(0.7, 0.92, a))); line = ink(abs(a-0.04)*0.3, fw.x, 1.4); crease = false;
@@ -93,7 +103,7 @@ void fragment(){
 			if(b.x > 0.02 && b.x < 0.98 && b.y > 0.02 && b.y < 0.98){ float n = float(view)*10.0+mouth; vec4 t = texture(drawn, (vec2(mod(n,12.0)*170.0, 2288.0+floor(n/12.0+0.01)*96.0)+b*vec2(170.0,96.0))/vec2(2048.0,2816.0)); c = mix(c, t.rgb, t.a); }
 			if(a.x > 0.01 && a.x < 0.99 && a.y > 0.01 && a.y < 0.99){ float n = float(view)*11.0+cell; vec4 t = texture(drawn, (vec2(mod(n,6.0)*340.0, floor(n/6.0+0.01)*208.0)+a*vec2(340.0,208.0))/vec2(2048.0,2816.0));
 				float n2 = 55.0+float(view)*2.0+iris; vec4 y = texture(drawn, (vec2(mod(n2,6.0)*340.0, floor(n2/6.0+0.01)*208.0)+clamp(g,0.01,0.99)*vec2(340.0,208.0))/vec2(2048.0,2816.0));
-				float white = smoothstep(0.62, 0.74, min(t.r, min(t.g, t.b)))*step(0.5, t.a)*step(abs(a.y-(view == 3 ? 0.60 : (view == 4 ? 0.62 : 0.61))), 0.24); c = mix(c, t.rgb, t.a); c = mix(c, y.rgb, y.a*white); glow = c*t.a*0.10*white; }
+				float white = smoothstep(0.62, 0.74, min(t.r, min(t.g, t.b)))*step(0.5, t.a)*step(abs(a.y-(view == 3 ? 0.60 : (view == 4 ? 0.62 : 0.61))), 0.32); c = mix(c, t.rgb, t.a); c = mix(c, y.rgb, y.a*white); glow = c*t.a*0.10*white; }
 		} crease = false;
 	} else if(k == 18){ // 파트너 얼굴
 		if(UV2.y > 0.10 && u.x > 0.01 && u.x < 0.99 && u.y > 0.01 && u.y < 0.99){
@@ -122,6 +132,7 @@ void fragment(){
 	c = mix(c, scene ? c*vec3(0.40,0.36,0.46) : vec3(0.13, 0.07, 0.10), line); vec3 burst = vec3(0.0);
 	for(int i = 0; i < 3; i++){ if(spark[i].w > 0.01){ vec3 d = spark[i].xyz-wp; float l = length(d); burst += spark_c[i].rgb*smoothstep(0.42, 0.50, (1.0-l/spark[i].w)*(0.55+0.45*max(0.0, dot(wn, d/max(l,0.01)))))*0.55; } }
 	if(rim.a > 0.0){ vec3 vn = normalize(NORMAL); float f = 1.0-max(0.0, dot(vn, VIEW)); vec3 d = normalize(rim_at-wp); burst += rim.rgb*rim.a*step(0.56, f)*step(0.10, dot(wn, d)); c = mix(c, c*(rim.rgb*0.6+0.7), 0.25*rim.a*step(0.25, dot(wn, d))); }
+	if(actor > 0.5 && k != 9){ vec3 vb = normalize(NORMAL); float fb = 1.0-max(0.0, dot(vb, VIEW)); float facing_ = max(0.0, dot(normalize((INV_VIEW_MATRIX*vec4(-VIEW,0.0)).xyz), normalize(back_to*vec3(1.0,0.25,1.0)))); burst += back_c*step(0.60, fb)*step(-0.05, dot(wn, back_to))*(0.35+0.75*facing_)*(1.0-shaded); }
 	float inky = 0.0; for(int i = 0; i < 3; i++){ if(zone[i].w > 0.01){ float d = length(wp.xz-zone[i].xy); if(d < zone[i].z+2.0){ d += (noise(wp.xz*0.55+wp.y*0.6)-0.5)*3.2; float a = step(d, zone[i].z)*step(zone[i].z*(1.0-zone[i].w)*1.25, d); inky = max(inky, a); burst += vec3(0.95,0.35,0.75)*a*step(zone[i].z-0.35, d)*0.8; burst += vec3(1.0,0.95,0.6)*a*step(d, zone[i].z*(1.0-zone[i].w)*1.25+0.7)*step(zone[i].w, 0.99); } } }
 	if(inky > 0.5){ float g = dot(c, vec3(0.33)); float b = step(noise(wp.xz*0.9+vec2(wp.y*1.3, TIME*0.10)), 0.36); c = mix(mix(c, vec3(g), 0.82)*vec3(0.66,0.54,0.92), vec3(0.20,0.12,0.34), b*0.72); c = max(c, vec3(0.16,0.10,0.28)); glow *= 0.12; glow += vec3(0.45,0.10,0.35)*step(abs(noise(wp.xz*0.9+vec2(wp.y*1.3, TIME*0.10))-0.375), 0.012); }
 	if(hue != 0.0){ c = mix(c, vec3(c.b, c.g*0.60, c.r), smoothstep(0.06, 0.20, c.b-c.r)); } // 힘센 갈래: 푸른 털만 주황으로
@@ -129,7 +140,7 @@ void fragment(){
 	ALBEDO = k == 9 ? vec3(0.0) : c*(1.0-dim)*(1.0-tint.a); glow = mix(glow, tint.rgb, tint.a); EMISSION = glow*(1.0-line)*(1.0-dim)+(c*0.7+0.3)*burst+vec3(flash); ROUGHNESS = 1.0; if(blank > 0.5){ ALBEDO = vec3(0.0); EMISSION = vec3(1.0); }
 }
 void light(){ // 얼굴에는 머리카락 그림자가 얼룩지지 않게 한다
-	float a = actor > 0.5 ? 1.0-shaded : (abs(kind-17.5) < 0.8 ? max(ATTENUATION, 0.75) : ATTENUATION); float d = dot(NORMAL, LIGHT)+(abs(kind-17.5) < 0.8 ? (actor > 0.5 ? 0.52 : 0.45) : 0.0); float s = smoothstep(0.02, 0.06, d)*smoothstep(0.40, 0.52, a);
+	float a = actor > 0.5 ? 1.0-shaded : (abs(kind-17.5) < 0.8 ? max(ATTENUATION, 0.75) : ATTENUATION); float d = dot(NORMAL, LIGHT)+(abs(kind-17.5) < 0.8 ? 0.45 : 0.0); float s = smoothstep(0.02, 0.06, d)*smoothstep(0.40, 0.52, a); if(actor > 0.5 && abs(kind-17.5) < 0.8){ s = mix(0.42, 1.0, s)*smoothstep(0.10, 0.52, a); }
 	float shade = lamp < 0.5 ? smoothstep(0.52, 0.58, noise(wp.xz*0.034+vec2(TIME*0.022, TIME*0.012))*0.7+noise(wp.xz*0.11+TIME*0.02)*0.3)*0.55*(1.0-lamp*2.0) : 0.0; // 흘러가는 구름 그림자
 	vec3 l = LIGHT_COLOR*s*(1.0-shade); l += LIGHT_COLOR*0.20*step(0.86, d)*s*float(kind < 0.5 || abs(kind-10.0) < 0.5); // 가장 밝은 셋째 색
 	l += LIGHT_COLOR*vec3(0.26,0.02,0.05)*s*(1.0-smoothstep(0.06, 0.15, d))*float(kind < 0.5 || abs(kind-10.0) < 0.5 || abs(kind-17.5) < 0.8); // 빛과 그늘 사이의 붉은 테

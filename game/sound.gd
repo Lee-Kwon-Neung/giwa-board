@@ -13,9 +13,11 @@ var loops={}
 var pool=[]
 var clip={}
 var next=0
+var surf=1.
+var tick_=0.
 
 func _ready():
-	for n in ["jump","land","twice","flip","boost","pad","wisp","rail","no","push","zap","thunder","bam","evolve","ready","roar","hurt","dash","cure","clap","stage","cans","capsule","boing","splash","spin","crate","flap","skid","wall","charge","final","snack","sms","beat","ribbon","lamp","piece"]: clip[n]=load("res://sound/%s.wav"%n)
+	for n in ["jump","land","twice","flip","boost","pad","wisp","rail","no","push","zap","thunder","bam","evolve","ready","roar","hurt","dash","cure","clap","stage","cans","capsule","boing","splash","spin","crate","flap","skid","wall","charge","final","snack","sms","beat","ribbon","lamp","piece","snap","tadak","catch","drag"]: clip[n]=load("res://sound/%s.wav"%n)
 	for n in ["hero_go0","hero_go1","hero_evo","hero_hurt","hero_jump0","hero_jump1","hero_dash","hero_wow","pal1","pal2","pal3","pal4","cheer","die_boss"]: clip["v_"+n]=load("res://sound/v_%s.wav"%n)
 	for n in ["box","light","phone","kick","vend"]:
 		for q in ["cry_","die_"]: clip["v_"+q+n]=load("res://sound/v_%s%s.wav"%[q,n])
@@ -108,9 +110,16 @@ func hear(what,data):
 	elif what in ["twice","pad"] and randf()<.6: voice("hero_go%d"%(randi()%2),-12.)
 	match what:
 		"jump":
-			hit("jump",-8.,randf_range(.95,1.08))
+			hit("snap",-5.,randf_range(.95,1.08))
+			hit("jump",-15.,randf_range(.95,1.08))
 			if randf()<.45: voice("hero_jump%d"%(randi()%2),-13.)
-		"land": hit("land",-14.+data*9.,1.2-data*.3)
+		"land":
+			hit("tadak",-9.+data*7.,randf_range(1.02,1.12)-data*.25)
+			if data>.4: hit("land",-16.+data*9.,1.2-data*.3)
+		"bail":
+			hit("bam",-12.,1.2)
+			hit("cans",-15.,.8)
+			voice("hero_hurt",-8.)
 		"twice","flip","boost","pad","rail": hit(what,{"twice":-8.,"flip":-10.,"boost":-9.,"pad":-5.,"rail":-9.}[what],randf_range(.96,1.05))
 		"trick": pass
 		"empty": hit("no",-12.)
@@ -123,12 +132,19 @@ func hear(what,data):
 func run(dt):
 	var r=game.rider
 	var sp=r.v.length()
+	# 바닥마다 바퀴 소리가 다르다: 아스팔트는 낮게, 보도블록은 덜컹, 옥상은 맑게
+	surf=lerpf(surf,1.32 if r.on_roof else (1.14 if absf(r.pos.x)>26. or r.pos.z>53. else (1.22 if r.on_wall() else .94)),1.-exp(-dt*8.))
+	if r.state=="ground" and not r.on_roof and (absf(r.pos.x)>26. or r.pos.z>53.) and sp>5.:
+		tick_-=dt*sp
+		if tick_<=0.:
+			tick_=2.4
+			hit("tadak",-25.,1.5)
 	var want={"rain":.42*game.rainy,"roll":clampf(sp/16.,0.,1.)*.55 if r.state=="ground" else 0.,"grind":.34 if r.state=="rail" else 0.,"wind":clampf((sp-10.)/16.,0.,1.)*.7,"day":.13*(game.when.x+.6*game.when.y),"night":.20*game.when.z,"train":.5*clampf(1.-Vector3(game.town.train.position.x,7.75,49).distance_to(r.pos)/52.,0.,1.) if game.town.train.visible else 0.}
 	for k in loops:
 		var a=loops[k]
 		a[1]=lerpf(a[1],want[k] if game.mode=="play" and game.menu.open=="" and not game.cinema.on else 0.,1.-exp(-dt*14.))
 		a[0].volume_db=linear_to_db(maxf(a[1],.0001))
-		a[0].pitch_scale=clampf(.7+sp*.032,.7,1.7) if k in ["roll","grind","wind"] else 1.
+		a[0].pitch_scale=clampf(.7+sp*.032,.7,1.7)*(surf if k=="roll" else 1.) if k in ["roll","grind","wind"] else 1.
 	# 대왕이 나오면 곡이 바뀌고, 진화할 때는 잠깐 비켜 준다.
 	duck=maxf(0.,duck-dt)
 	if game.cinema.on: duck=maxf(duck,.6)

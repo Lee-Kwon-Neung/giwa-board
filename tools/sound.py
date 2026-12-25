@@ -33,7 +33,14 @@ def fx():
     t=T(.8); save('ready',sum((t>d)*np.exp(-np.maximum(t-d,0)*7)*np.sin(2*np.pi*f*t) for d,f in ((0,880),(.1,1108.7),(.2,1318.5),(.3,1760))),.6)
     t=T(1.3); save('roar',np.tanh(4*np.sin(np.pi*np.minimum(t/1.3,1))**.5*(np.sin(2*np.pi*np.cumsum(95-30*t+14*np.sin(2*np.pi*27*t))/R)+lp(noise(1.3),500))),.8)
     t=T(.4); save('hurt',np.exp(-t*9)*np.sign(sweep(520,120,.4))*.5+np.exp(-t*25)*noise(.4)*.7,.6)
-    voices(); more()
+    voices(); more(); board()
+def board():
+    """판 뒤를 차는 딱, 바퀴 넷이 닿는 타닥, 판이 발에 붙는 탁"""
+    boom=lambda d,a,b,k: np.exp(-T(d)*k)*sweep(a,b,d); crack=lambda d,k: np.exp(-T(d)*k)*noise(d); bell=lambda f,d,k: np.exp(-T(d)*k)*sum(a*np.sin(2*np.pi*f*m*T(d)) for m,a in ((1,1),(2,.4),(3.01,.2),(5.4,.08)))
+    save('snap',verb(seq((0,bp(crack(.10,70),1200,5200),1.9),(0,boom(.12,320,150,40),.9),(.004,bell(980,.2,40),.25)),.35,.10),.85)
+    save('tadak',verb(seq((0,lp(crack(.09,60),2600),1.5),(0,boom(.16,210,80,26),1.),(.048,lp(crack(.09,55),3000),1.25),(.050,boom(.14,240,95,30),.8)),.35,.10),.85)
+    save('catch',verb(seq((0,bp(crack(.08,85),700,3600),1.6),(0,boom(.09,280,170,50),.6)),.3,.08),.7)
+    save('drag',np.sin(np.pi*np.linspace(0,1,int(R*.5)))**.7*bp(noise(.5),500,3000)*(.7+.3*np.sin(np.linspace(0,140,int(R*.5)))),.45)
 def verb(x,s=1.1,mix=.22):
     """작은 방 울림"""
     t=T(s); ir=noise(s)*np.exp(-t*6/s); ir=bp(ir,300,6000); ir/=np.sqrt((ir**2).sum()); y=np.concatenate([x,np.zeros(len(ir))]); z=fftconvolve(x,ir); y[:len(z)]+=mix*z; return y

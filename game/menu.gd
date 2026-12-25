@@ -186,7 +186,9 @@ func partner(C):
 	bar(Rect2(C.position.x+4*u,y,C.size.x-8*u,18*u),S.xp/S.need(),H.GOLD)
 	y+=42*u
 	fit(Vector2(C.position.x+4*u,y),"공격력 +%d%%   진화 시간 +%d%%"%[(S.lv-1)*6,(S.lv-1)*3],15,C.size.x-8*u,Color("6a5a7a"),false)
-	y+=34*u
+	y+=22*u
+	fit(Vector2(C.position.x+4*u,y),"찌릿과는 %s. 멈춰 서서 쓰다듬고 간식을 주면 더 친해진다"%S.BOND[S.close()],14,C.size.x-8*u,H.RED,false)
+	y+=32*u
 	say(Vector2(C.position.x+4*u,y),"진화는 타는 방식에 따라 갈린다",17,H.INK,0.,false)
 	y+=14*u
 	var t=S.tricks/2.2

@@ -88,6 +88,45 @@ func run():
 		F.spawn_t=1e9
 		return not S.all_free())
 	ok("쉬었다가 더 센 신호가 돌아온다",S.zones.all(func(z): return not z.free) and S.hard()>1.3)
+	# 1.0: 글자, 묘기 아홉, 매뉴얼, 넘어졌다 일어나기, 같이 놀기, 비밀기지
+	var boxes=[]
+	for f in DirAccess.get_files_at("res://"):
+		if not f.ends_with(".gd"): continue
+		for c in FileAccess.get_file_as_string("res://"+f):
+			if c.unicode_at(0)>32 and not a.hud.BIG.has_char(c.unicode_at(0)) and not a.hud.BRUSH.has_char(c.unicode_at(0)) and not c in boxes: boxes.append(c)
+	ok("네모로 나오는 글자가 없다 %s"%[boxes],boxes.is_empty())
+	calm()
+	var kinds={}
+	for w in [[Vector2.ZERO,2.],[Vector2(1,0),2.],[Vector2(-1,0),2.],[Vector2(0,1),2.],[Vector2(0,-1),2.],[Vector2.ZERO,9.],[Vector2(1,0),9.],[Vector2(-1,0),9.],[Vector2(0,1),9.],[Vector2(0,-1),9.]]:
+		for n in 5:
+			put(Vector3(2,3,30),Vector3(0,w[1],-8),w[0])
+			a.yaw=0.
+			adv(.03)
+			a.auto=w[0]
+			r.v.y=w[1]
+			r.flip()
+			kinds[r.trick]=1
+			adv(.2)
+	ok("묘기 아홉 가지가 다 나온다 %d"%kinds.size(),kinds.size()==9)
+	put(Vector3(2,1.2,30),Vector3(0,-1,-10))
+	ok("손을 놓고 내리면 매뉴얼",adv(1.,func(): return r.manual>0.))
+	for n in 3:
+		put(Vector3(2,.2,30),Vector3(0,0,-9))
+		adv(.3)
+		r.wipe(n)
+		ok("넘어졌다가 일어난다 %d"%n,r.bail>0. and adv(3.,func(): return r.bail<=0.))
+	S.coins=50
+	S.bond=20.
+	for n in 4:
+		put(Vector3(12,.2,30))
+		ok("멈추면 놀 수 있다 %d"%n,adv(5.,func(): return F.can_play()))
+		var b0=S.bond
+		F.play_with()
+		adv(4.)
+		ok("같이 놀면 친해진다 %s"%F.fun_last,S.bond>b0 and F.fun=="" and a.hero.touch==null)
+	put(a.base_.AT+Vector3(0,.3,2.))
+	ok("비밀기지에 들어간다",adv(2.,func(): return a.base_.inside))
+	calm()
 	# 의뢰
 	calm()
 	for i in 3: S.zones[i].free=true

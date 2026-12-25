@@ -54,6 +54,49 @@ var next_flip=false        # 도는 중에 누르면 이어서 돈다
 var combo_road=null        # 파트너가 깔아 준 번개 길
 const SKY=["네온 노선","번개 길"]
 signal did(what,data)
+# 보드 묘기 [이름, 점수, 옆으로 도는 수, 납작하게 도는 수, 종류(0 돌리기 1 잡기 2 공중제비 3 몸 돌리기), 빠르기, 잡는 손과 자리]
+const TRICKS=[["킥플립",90,1.,0.,0,2.0],["팝 샤빗",80,0.,.5,0,2.2],["힐플립",90,-1.,0.,0,2.0],["360 플립",140,1.,1.,0,1.75],
+	["인디 그랩",110,0.,0.,1,1.5],["멜론 그랩",110,0.,0.,1,1.5],["노즈 그랩",120,0.,0.,1,1.5],["번개돌기",150,0.,0.,3,1.45],["백플립",180,0.,0.,2,1.4]]
+const GRINDS=["피프티","파이브오","노즈 그라인드","보드슬라이드","크룩드"]
+var trick=0
+var grind_kind=0
+var manual=0.              # 뒷바퀴로만 달리는 남은 시간
+var stall=0.               # 벽 끝에서 한 손 짚고 멈춘 시간
+var bail=0.                # 넘어진 남은 시간
+var bail_kind=0            # 0 구르기 1 엉덩방아 2 달려 나가기
+var bail_cool=0.
+var push_n=0
+var glide=0.
+const BAIL=[1.25,1.35,1.05]
+
+func wipe(kind):
+	bail_kind=kind
+	bail=BAIL[kind]
+	bail_cool=9.
+	v*=[.62,.35,.75][kind]
+	spin=0.
+	boost=0.
+	manual=0.
+	next_flip=false
+	end_all()
+	did.emit("bail",kind)
+
+func end_all():
+	push=0.
+	pushing=0.
+	kicked=false
+	push_n=0
+
+# 누르는 방향과 뜬 높이로 묘기를 고른다.
+func choose():
+	var right=ahead.cross(up)
+	var f=wish.dot(ahead)
+	var s=wish.dot(right)
+	var high=v.y>4.6 or sky or airtime>.1 and v.y>3.
+	if wish.length()<.3: return 0 if not high else [0,4,6][spins%3]
+	if absf(s)>absf(f)*1.1: return (2 if s>0. else 1) if not high else (7 if spins%2 else [5,4][int(s>0.)])
+	if f<0.: return 3 if not high else 8
+	return [0,3,1,2][spins%4] if not high else [4,8,5,7,6][spins%5]
 
 # 몬스터에게 부딪혀 튕겨 난다.
 func knock(d):
@@ -97,11 +140,19 @@ func tick(dt):
 	boost-=dt
 	coyote-=dt
 	stun-=dt
+	glide-=dt
+	bail_cool-=dt
+	if bail>0.:
+		bail=maxf(0.,bail-dt)
+		wish=Vector3.ZERO
+		want=0.
+		if state=="ground": v*=exp(-dt*1.1)
+		else: bail=maxf(bail,.5)
 	slide=maxf(0.,slide-dt*3.)
 	if stun>0.: wish*=.15
 	squash=move_toward(squash,0.,dt*3.)
 	if spin>0.:
-		spin=maxf(0.,spin-dt*2.1)
+		spin=maxf(0.,spin-dt*TRICKS[trick][5])
 		if spin<=0. and next_flip:
 			next_flip=false
 			if state!="ground": flip()
@@ -169,14 +220,23 @@ func ground(dt):
 			f=f.rotated(n,turn)
 			v=f*sp
 			var hard_=boost>0.
+			# 굽은 면을 내려올 때 무릎으로 눌러 속도를 얻는다.
+			if n.y<.96 and n.y>.25 and v.y<-1. and sp<cap: v+=f*5.*dt
 			if sp<cap: v+=f*(34. if hard_ else 8.)*wish.length()*dt*(.75 if steep else 1.)
 			# 발로 땅을 찰 때마다 한 번씩 훅 나간다.
-			if not hard_ and not steep and sp<TOP*.94:
+			if not hard_ and not steep and sp<TOP*.94 and glide<=0. and manual<=0.:
 				pushing=minf(1.,pushing+dt*6.)
 				push+=dt*lerpf(1.5,2.1,sp/TOP)
 				if push>=1.:
 					push-=1.
 					kicked=false
+					push_n+=1
+					if push_n>=3 and sp>TOP*.62:
+						# 세 번 차고 나면 한숨 미끄러진다.
+						push_n=0
+						push=0.
+						pushing=0.
+						glide=1.1
 				if push>.24 and not kicked:
 					kicked=true
 					v+=f*minf(3.6,TOP-sp)*wish.length()
@@ -188,6 +248,9 @@ func ground(dt):
 		end_push(dt)
 	sp=v.length()
 	if sp>cap: v*=exp(-dt*.7)
+	if manual>0.:
+		manual-=dt
+		if wish.length()>.35 or steep or sp<3.5: manual=0.
 	if want>0.: return jump()
 	move(dt)
 	if state!="ground": return
@@ -197,7 +260,10 @@ func ground(dt):
 		if wall>.25 and not told_wall:
 			told_wall=true
 			did.emit("trick",["벽타기",120])
-		if wall>2.6 or v.length()<2. or n.y<-.35:
+		if n.y<.3 and n.y>-.35 and v.length()<2.6 and wall>.3 and stall<=0.:
+			stall=.6
+			did.emit("trick",["핸드플랜트",130])
+		if wall>2.6 or v.length()<2.6 or n.y<-.35:
 			v+=n*3.2
 			leave()
 			free=.35
@@ -232,6 +298,7 @@ func leave():
 	pushing=0.
 	push=0.
 	kicked=false
+	manual=0.
 	state="air"
 	on_roof=false
 	coyote=0.
@@ -322,14 +389,16 @@ func jump():
 	squash=-.6
 
 func flip():
+	if bail>0. or stall>0.: return
 	# 공중에서는 묘기, 땅에서는 질주
 	if state=="air" or state=="rail":
 		if spin>.05: next_flip=true
 		if spin<=0.05:
 			spin=1.
+			trick=choose() if state=="air" else 0
 			spins+=1
 			spirit=minf(100.,spirit+6.)
-			did.emit("trick",[["뒤집기","회오리","학날개","번개돌기"][spins%4],90])
+			did.emit("trick",[TRICKS[trick][0],TRICKS[trick][1]])
 			did.emit("flip",0)
 	elif spirit>=COST:
 		spirit-=COST
@@ -342,6 +411,10 @@ func flip():
 func air(dt):
 	airtime+=dt
 	n=Vector3.UP
+	if stall>0.:
+		stall-=dt
+		if want<=0.: return
+		stall=0.
 	if want>0.:
 		if coyote>0. and v.y<2.:
 			v.y=maxf(v.y,0.)+JUMP
@@ -362,7 +435,7 @@ func air(dt):
 			var h_=Vector3(v.x,0,v.z)
 			h_=h_.lerp(wish*24.,1.-exp(-dt*1.9))
 			v=Vector3(h_.x,v.y,h_.z)
-	else: v.y-=G*dt*(.66 if hold and v.y>0. else 1.)*(fall if v.y<0. else 1.)
+	else: v.y-=G*dt*(.66 if hold and v.y>0. else 1.)*(.80 if absf(v.y)<1.8 and airtime>.15 else 1.)*(fall if v.y<0. else 1.)
 	v.y=maxf(v.y,-30.)
 	var h=Vector3(v.x,0,v.z)
 	if wish.length()>.1:
@@ -412,6 +485,10 @@ func land(h):
 	wall=0.
 	squash=clampf(hard/14.,.25,1.)
 	next_flip=false
+	if spin>.62 and hard>8. and airtime>.5 and not perfect and bail_cool<=0. and n.y>.9: return wipe(0 if v.length()>9. else (1 if v.length()<5. else 2))
+	if spin<=.05 and wish.length()<.1 and n.y>.97 and v.length()>6. and bail<=0. and not perfect:
+		manual=2.4
+		did.emit("trick",["매뉴얼",60])
 	if spin>.05:
 		# 덜 돈 채로 내려도 끊기지 않고 흘려 낸다.
 		spin=minf(spin,.25)
@@ -464,6 +541,14 @@ func catch():
 		squash=.5
 		told_wall=false
 		run_no+=1
+		# 들어온 각도와 기운 쪽으로 타는 자세가 정해진다.
+		grind_kind=0
+		if not r.kind in SKY:
+			var a_=absf(along)/maxf(.1,flat.length())
+			if r.kind=="전깃줄": grind_kind=[0,1,2][run_no%3]
+			elif a_<.86: grind_kind=3
+			elif absf(lean)>.25: grind_kind=4
+			else: grind_kind=[1,3,2,0,4][run_no%5]
 		did.emit("rail",r.kind)
 		return true
 	return false
@@ -502,6 +587,7 @@ func grind(dt):
 # 만들어진 길에 바로 올라탄다.
 func mount(r):
 	line=r
+	grind_kind=0
 	where=.4
 	dir=1.
 	pace=maxf(16.,v.length())

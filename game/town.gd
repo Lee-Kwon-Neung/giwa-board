@@ -159,6 +159,18 @@ func villa(xf,w,d,floors,s=CREAM,kind=16,seed_=0):
 	k.box(q3(ex,.05,d*.5+.06),q3(1.3,2.15,.14),"ffe6a6",7)
 	k.box(q3(ex,2.5,d*.5+.45),q3(2.2,.14,1.),"f2ecdc",0)
 	lamp(q3(ex,.03,d*.5+1.1),2.,"ffcf7a",.45)
+	# 살림살이: 우편함, 붙은 전단지, 화분, 기대 둔 자전거와 빗자루
+	var sx=-signf(ex)
+	k.box(q3(ex+1.35,.95,d*.5+.07),q3(.62,.52,.14),"c8503f",0)
+	for i in 4: k.box(q3(ex+1.12+i%2*.32,1.0+i/2*.24,d*.5+.15),q3(.24,.05,.02),"3a3650",0)
+	for i in 5:
+		var px=ex+sx*(1.3+i*.46)
+		if absf(px)<w*.5-.4: k.box(q3(px,1.12+.16*sin(i*2.3+seed_),d*.5+.012),q3(.30,.42,.016),["fff6dc","ffd24a","ff9ac0","9ae0f0","fff6dc"][(i+seed_)%5],0)
+		if absf(px)<w*.5-.4: k.box(q3(px,1.36+.16*sin(i*2.3+seed_),d*.5+.024),q3(.20,.07,.012),["e84a3f","2a4a9a","3a3650"][(i+seed_)%3],0)
+	yard(q3(ex+sx*1.5,0,d*.5+.42),sx,3+seed_%2,seed_)
+	k.hard=false
+	k.tube(q3(ex-sx*1.25,0,d*.5+.22),q3(ex-sx*1.05,1.35,d*.5+.10),.018,.018,"b8885a",5,5)
+	k.tube(q3(ex-sx*1.27,0,d*.5+.24),q3(ex-sx*1.21,.36,d*.5+.20),.13,.03,"e8b84a",0,7)
 	# 가스관과 층 띠
 	k.tube(q3(w*.5-.25,0,d*.5+.07),q3(w*.5-.25,h-.6,d*.5+.07),.045,.045,"ffd23f",0,5,false)
 	for i in range(1,floors): k.box(q3(0,i*2.9-.1,d*.5+.03),q3(w,.13,.1),"f2ecdc",0)
@@ -282,7 +294,27 @@ func handrail(pts,h=.95,s="ffd23f"):
 	k.hard=true
 	rail(top.map(func(q): return q+Vector3(0,.07,0)))
 
+var trees=[]
+var leaves
+var leaf_mat
+func shade_leaves():
+	leaves=MultiMeshInstance3D.new()
+	var m=MultiMesh.new()
+	m.transform_format=MultiMesh.TRANSFORM_3D
+	var q=PlaneMesh.new()
+	q.size=Vector2(6.4,6.4)
+	m.mesh=q
+	m.instance_count=trees.size()
+	for i in trees.size(): m.set_instance_transform(i,Transform3D(Basis.IDENTITY,trees[i]+Vector3(.5,.045,-.4)))
+	leaves.multimesh=m
+	leaf_mat=ShaderMaterial.new()
+	leaf_mat.shader=load("res://leaf.gdshader")
+	leaves.material_override=leaf_mat
+	leaves.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(leaves)
+
 func tree(o,h=4.6,s="43b878",seed_=0):
+	trees.append(k.at*o)
 	k.hard=false
 	k.tube(o,o+Vector3(.1,h*.6,0),.22,.14,"7a5a5a",5,7)
 	# 뭉게뭉게 겹친 잎 덩어리
@@ -300,6 +332,9 @@ func bush(o,r=.5,s="58b060",seed_=0,flower=null):
 	for i in 4: k.ball(o+Vector3(cos(i*1.7+seed_)*r*.7,r*(.55+.15*(i%2)),sin(i*1.7+seed_)*r*.5),Vector3(r*.75,r*.68,r*.7),s,8,8,6,.14,i+seed_)
 	if flower!=null: for i in 7: k.ball(o+Vector3(cos(i*2.4+seed_)*r*(.5+.09*i),r*(.75+.35*fposmod(i*.618,1.)),sin(i*2.4+seed_)*r*(.4+.07*i)+.12),r*.13,flower,0,5,4)
 	k.hard=true
+
+func yard(o,sx,n,seed_):
+	pots(o,PI if sx<0. else 0.,n,seed_)
 
 func pots(o,a,n,seed_=0):
 	# 문 앞에 줄지어 둔 화분
@@ -558,6 +593,7 @@ func _init():
 	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
 	add_child(pools())
+	shade_leaves()
 	puddles=mirror()
 	add_child(puddles)
 	train=make_train()
@@ -703,6 +739,7 @@ func plaza():
 	handrail([q3(-41,0,34),q3(-31,0,40)],.6,"ff5fa8")
 	vent(q3(-39,0,15.5),16.5)
 	vent(q3(21,0,17),17.5)
+	vent(q3(-14,1.6,6.6),23.)   # 비밀기지로 올라가는 바람
 	car(turn(PI,q3(7.4,0,20)),"ff6a7a")
 	car(turn(0.,q3(-7.4,0,31)),"5fb8f0")
 	car(turn(.1,q3(-7.4,0,40)),"ffd84a",1)

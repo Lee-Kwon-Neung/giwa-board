@@ -5,6 +5,7 @@ const Doll=preload("res://doll.gd")
 const J=Doll.J
 var doll=Doll.new()
 var board=Node3D.new()
+var plank=Node3D.new()   # 판만 기운다. 바퀴는 땅에 붙어 있다
 var wheels
 var ribbons=[]
 var flame
@@ -46,11 +47,11 @@ func deck(col):
 		k.grid(func(u,w): return pt.call(1.-u,w,0.),18,3,col[1],0)
 		for s in [0.,1.]: k.grid(func(u,w): return pt.call(u if s==0. else 1.-u,s,.035*(1.-w)),18,1,col[2],0)
 		k.done()
-		for z in [-.36,.36]: k.box(Vector3(0,.065,z),Vector3(.24,.055,.07),"d8dcec",0)
 		k.ink=0.
 		for x in [-.06,.06]: k.box(Vector3(x,.108,0),Vector3(.035,.03,.5),"7ff4ff",9)
-		,board))
+		,plank))
 	wheels=part(func(k):
+		for z in [-.36,.36]: k.box(Vector3(0,.065,z),Vector3(.24,.055,.07),"d8dcec",0)
 		for z in [-.36,.36]:
 			for x in [-.14,.14]: k.tube(Vector3(x-.04,.062,z),Vector3(x+.04,.062,z),.062,.062,col[2],0,10)
 		,board)
@@ -59,6 +60,7 @@ func deck(col):
 func _ready():
 	add_child(rig)
 	rig.add_child(board)
+	board.add_child(plank)
 	deck(["2a2f58","ffe14a","ff5fa8"])
 	flame=part(func(k):
 		k.ink=0.
@@ -82,6 +84,7 @@ func _ready():
 		edge.albedo_color=Color("120b20")
 		ribbons.append({"m":m,"at":q[0],"w":q[1],"pts":a,"old":a.duplicate(),"mat":mat,"edge":edge,"l":q[4],"fresh":true})
 
+const MOODS=[[0,0],[7,0],[0,7],[3,0],[8,0],[0,8],[7,9],[9,5],[0,3],[8,7],[3,7],[10,8]]
 func play(n,at=0.):
 	if n=="cast":
 		point=.72
@@ -105,191 +108,306 @@ func pose(dt,r):
 	var L=Doll.len_
 	var sp=r.v.length()
 	var wall=r.on_wall()
+	var ground=r.state=="ground"
 	var air=r.state=="air"
 	var rail=r.state=="rail"
 	var fast=clampf(sp/19.,0.,1.)
-	var push=r.push if r.state=="ground" and r.pushing>.2 else -1.
-	var goal=.16+.2*fast+maxf(0.,r.squash)*.50
+	var push=r.push if ground and r.pushing>.2 else -1.
+	ollie+=dt
+	fell=r.bail>0.
+	var man=r.manual if ground else 0.
+	var stand=ground and sp<.45 and r.wish.length()<.1 and not front and not fell and r.n.y>.97
+	rest_t=rest_t+dt if stand else 0.
+	off=move_toward(off,1. if rest_t>.9 else 0.,dt*(3.2 if rest_t>.9 else 5.5))
+	var o_=smoothstep(0.,1.,off)
 	# 공중의 세 자세: 쭉 뻗어 오르기, 무릎을 당겨 멈춘 듯 떠 있기, 활짝 펴고 내려오기
 	var up_k=clampf((r.v.y-2.5)/4.,0.,1.) if air else 0.
-	var top_k=(1.-clampf((absf(r.v.y)-1.)/3.2,0.,1.)) if air and r.airtime>.12 else 0.
+	var top_k=(1.-clampf((absf(r.v.y)-1.)/3.6,0.,1.)) if air and r.airtime>.12 else 0.
 	var fall_k=clampf((-r.v.y-3.)/6.,0.,1.) if air else 0.
-	if air: goal=-.03*up_k+.52*top_k+.13*fall_k
-	if r.squash<0.: goal=-.05
-	if rail: goal=.3+sin(t*9.)*.03
+	var kick_=1.-smoothstep(.07,.30,ollie)              # 판 뒤를 차는 순간
+	var suck=smoothstep(.08,.24,ollie)*float(air)        # 무릎을 끌어 올린다
+	# 묘기
+	var s=1.-r.spin
+	var tk=r.TRICKS[r.trick] if r.spin>0. and air else null
+	var kind=int(tk[4]) if tk!=null else -1
+	var hold_=smoothstep(0.,.18,s)*(1.-smoothstep(.76,1.,s)) if kind>=0 else 0.
+	var ez=s*s*(3.-2.*s)
+	# --- 무릎 높이
+	var goal=.10+.15*fast+maxf(0.,r.squash)*.50+.02*sin(t*1.9)*(1.-fast)
+	if ground and r.n.y<.96 and not wall: goal+=clampf(-r.v.y*.045,-.16,.20)      # 굽은 면: 내려갈 때 웅크리고 오를 때 편다
+	if air: goal=lerpf(-.06*up_k+.46*top_k+.10*fall_k,.44,suck*up_k*.8)
+	if kick_>0. and ollie<.3: goal=lerpf(goal,-.05,kick_)
+	if rail: goal=[.28,.24,.30,.36,.34][r.grind_kind]+sin(t*9.)*.03
+	if man>0.: goal=.24+.03*sin(t*7.)
 	if r.boost>0.: goal=.44
-	if r.slide>.3: goal=.46
-	if push>=0.: goal=.14+.12*sin(push*TAU)
-	if r.spin>0.: goal=.40*sin((1.-r.spin)*PI)
+	if r.slide>.3: goal=.50
+	if push>=0.: goal=.05+.17*sin(minf(1.,push*1.5)*PI)
+	if kind==0: goal=.40*hold_+.10
+	elif kind==1 or kind==3: goal=.16+.46*hold_
+	elif kind==2: goal=.16+.44*hold_
+	if r.stall>0.: goal=.40
+	goal=lerpf(goal,.03+.012*sin(t*1.7),o_)
 	# 용수철처럼: 훅 들어가고 살짝 지나쳤다가 돌아온다.
 	low_v+=((goal-low)*330.-low_v*24.)*minf(dt,.034)
-	low=clampf(low+low_v*minf(dt,.034),-.09,.66)
+	low=clampf(low+low_v*minf(dt,.034),-.09,.68)
 	pop=maxf(0.,pop-dt*3.6)
 	thump=maxf(0.,thump-dt*2.6)
 	wob=maxf(0.,wob-dt)
 	plant=maxf(0.,plant-dt)
 	dodge=maxf(0.,dodge-dt*1.9)
-	var bump=sin(t*27.)*.009*fast*float(r.state=="ground")+.10*sin(thump*PI*2.)*thump
-	# 보드
-	var s=1.-r.spin
+	# 턱을 넘으면 보드만 튀고 머리 높이는 그대로 간다.
+	if last_pos!=null and ground:
+		var e_=(r.pos-last_pos-r.v*dt).dot(r.n)
+		if absf(e_)<.6 and absf(e_)>.015: absorb=clampf(absorb-e_*.8,-.24,.14)
+	last_pos=r.pos
+	absorb*=exp(-dt*8.)
+	var bump=sin(t*27.)*.008*fast*float(ground)+.10*sin(thump*PI*2.)*thump
+	# --- 몸이 차례로 기운다: 고개, 어깨, 보드
+	var want_l=clampf(r.lean*(1.+.35*fast),-1.1,1.1)
+	lh=lerpf(lh,want_l,1.-exp(-dt*19.))
+	ls=lerpf(ls,want_l,1.-exp(-dt*10.))
+	lb=lerpf(lb,want_l,1.-exp(-dt*6.5))
+	tip=-lb*.80
+	# --- 보드
+	var gk=r.grind_kind if rail else -1
 	var roll=0.
 	var yaw=0.
-	var body_yaw=0.
-	var lift=0.
-	if r.spin>0.:
-		var e=1.-pow(1.-s,2.2)
-		match r.spins%4:
-			0: roll=TAU*e
-			1: yaw=TAU*2.*e
-			2:
-				roll=-TAU*e
-				yaw=TAU*e
-			3:
-				yaw=-TAU*e
-				body_yaw=-TAU*e
-		lift=sin(s*PI)*.26
-	# 네 가지 묘기: 0 보드 돌리기 1 두 바퀴 팽이 2 뒤로 공중제비 3 옆으로 구르며 돌기
-	var kind=r.spins%4 if r.spin>0. else -1
-	var ez=s*s*(3.-2.*s)
+	var bp=Vector3.ZERO
+	var want_p=0.
+	if gk>=0: want_p=[0.,.32,-.32,0.,-.26][gk]+.03*sin(t*8.)
+	elif man>0.: want_p=.27+.10*sin(t*4.6)*(1.-man/2.4)+.03*sin(t*11.)
+	elif air: want_p=clampf(r.v.y*.045,-.15,.32)*(1.-hold_)+(.42*hold_ if r.trick==6 and kind==1 else 0.)
+	elif r.boost>0.: want_p=.16
+	elif r.slide>.3: want_p=.05
+	pitch=lerpf(pitch,want_p,1.-exp(-dt*13.))
+	var slam=(smoothstep(0.,.045,ollie)*kick_*.98-.16*smoothstep(.22,.34,ollie)*(1.-smoothstep(.34,.56,ollie)))*float(air)
+	var P_=pitch+slam
+	turn=lerpf(turn,r.slide*1.35*(1. if r.lean>=0. else -1.)+[0.,0.,0.,PI*.5,.52][maxi(0,gk)]*float(gk>=0)+(.30*hold_ if kind==1 else 0.),1.-exp(-dt*15.))
+	if kind==0:
+		var e=smoothstep(.07,.84,s)
+		roll=TAU*tk[2]*e
+		yaw=TAU*tk[3]*e
+		bp.y+=.10*sin(s*PI)
+	elif kind==1: roll=(.38 if r.trick==4 else -.38)*hold_*float(r.trick!=6)
+	# 앞이나 뒤로 기울면 남은 바퀴가 땅에 닿은 채로 가운데가 뜬다.
+	bp.y+=absf(sin(P_))*(.36 if not air else .30)+(.05 if gk==3 else 0.)+(.10*suck+.12*hold_*float(kind in [1,3]))
+	bpos=bpos.lerp(bp,1.-exp(-dt*26.))
+	var stand_b=Transform3D(Basis(Vector3.UP,.9)*Basis(Vector3.RIGHT,1.42),Vector3(-.20,.66,-.30))
+	var bt=Transform3D(Basis.from_euler(Vector3(P_,yaw+turn,roll)),bpos)
+	if o_>0.: bt=bt.interpolate_with(stand_b,o_)
+	board.transform=bt
+	plank.rotation.z=clampf(tip*.42,-.36,.36)*float(not air)*(1.-o_)
+	# 몸 전체가 도는 묘기
 	var T=Basis.IDENTITY
 	if kind==2: T=Basis(Vector3.RIGHT,TAU*ez)
-	elif kind==3: T=Basis(Vector3.UP,-TAU*ez)*Basis(Vector3.BACK,sin(ez*PI)*.95)
-	elif kind==1: T=Basis(Vector3.BACK,sin(ez*PI)*.35)
+	elif kind==3: T=Basis(Vector3.UP,-TAU*ez)*Basis(Vector3.BACK,sin(ez*PI)*.70)
+	elif r.stall>0.:
+		# 벽 끝을 한 손으로 짚고 거꾸로 멈춘다.
+		var h_=smoothstep(0.,.16,.6-r.stall)*smoothstep(0.,.14,r.stall)
+		T=Basis(Vector3.BACK,2.3*h_)
 	var mid=Vector3(0,.72,0)
 	rig.transform=Transform3D(T,mid-T*mid+Vector3(0,.25*sin(s*PI)*float(kind>=2),0))
-	if kind==2:
-		roll=0.
-		yaw=0.
-		lift=0.
-	elif kind==3:
-		yaw=0.
-		body_yaw=0.
-		lift=0.
-	turn=lerpf(turn,r.slide*1.25*(1. if r.lean>=0. else -1.)+(PI*.5 if rail and r.line.kind not in ["전깃줄","네온 노선"] else 0.),1.-exp(-dt*14.))
-	pitch=lerpf(pitch,(clampf(r.v.y*.05,-.45,.7) if air else (-.0 if push<0. else 0.))+(.2 if r.boost>0. and not air else 0.),1.-exp(-dt*12.))
-	pitch+=.85*sin(pop*PI)*float(air)-.35*pop*float(not air)
-	board.rotation=Vector3(pitch,yaw+turn,roll+tip*.5*float(not air))
-	board.position=Vector3(0,lift*.55+absf(pitch)*.16,0)
-	wheels.rotation.x=0.
-	tip=lerpf(tip,-r.lean*.80,1.-exp(-dt*11.))
-	facing=lerpf(facing,1. if push>=0. else (.8 if r.boost>0. else (.55 if air else .3+.25*fast)),1.-exp(-dt*9.))
-	var fy=facing*PI*.42+turn*.55+body_yaw
+	# --- 몸이 보는 쪽
+	facing=lerpf(facing,1. if push>=0. else (.75 if r.boost>0. else (.95 if gk==3 else (.50 if air else (.62 if o_>.3 else .34+.22*fast)))),1.-exp(-dt*9.))
+	var fy=facing*PI*.42+turn*(.30 if r.slide>.3 else .45)-ls*.30
 	var B=Basis(Vector3.UP,fy)
-	var tl=Basis(Vector3.BACK,0.)
-	# 골반과 척추
+	var fr=B*Vector3(1,0,0)
+	var cr0=B*Vector3(0,0,1)
+	var toe_side=clampf(tip,-1.,1.)
+	var forward=.14+low*.90-.30*up_k+.22*fall_k-.24*pop+.22*sin(thump*PI*2.)*thump+(.24 if push>=0. else 0.)+(.52 if r.boost>0. else 0.)-.10*maxf(0.,toe_side)+.16*maxf(0.,-toe_side)
+	if man>0.: forward=.16+.10*sin(t*6.)
+	if point>0.: forward-=.30*(1. if point>.52 else -1.2)
+	forward=lerpf(forward,.04,o_)
+	var hp=Vector3(-.05-low*.24,L.thigh*Doll.LEG+L.shin*Doll.LEG+.135-low*.80+bump+bpos.y*.85+absorb,.03)
+	hp+=Basis(Vector3.FORWARD,-tip)*Vector3(0,hp.y,0)-Vector3(0,hp.y,0)
+	hp.x-=.10*maxf(0.,-toe_side)
+	# 무게를 싣는 발
+	var weight=0.
+	if push>=0.: weight=-.20*smoothstep(0.,.14,push)*(1.-smoothstep(.80,1.,push))
+	elif man>0. or gk==1: weight=.17
+	elif gk in [2,4]: weight=-.15
+	elif r.boost>0.: weight=-.10
+	elif ollie<.12: weight=.10
+	hips=lerpf(hips,weight,1.-exp(-dt*12.))
+	hp.z+=hips
+	if o_>0.: hp=hp.lerp(Vector3(.05,L.thigh*Doll.LEG+L.shin*Doll.LEG+.075-low*.6,.03+.010*sin(t*1.3)),o_)
 	var j=PackedVector3Array()
 	j.resize(18)
-	var fr0=B*Vector3(1,0,0)
-	var cr0=B*Vector3(0,0,1)
-	var forward=.12+low*.92-.34*up_k+.26*fall_k-.30*pop+.22*sin(thump*PI*2.)*thump+(.2 if push>=0. else 0.)+(.52 if r.boost>0. else 0.)
-	var side=Vector3(sin(-tip)*0.,0,0)
-	var hp=Vector3(-.05-low*.22,L.thigh+L.shin+.135-low*.80+bump+lift*.55,.03)
-	hp+=Basis(Vector3.FORWARD,-tip)*Vector3(0,hp.y,0)-Vector3(0,hp.y,0)
 	j[J.PELVIS]=hp
-	if point>0.: forward-=.30*(1. if point>.52 else -1.2)
 	var spine=B*Vector3(sin(forward),cos(forward),0)
-	spine=(spine+Vector3(sin(tip)*.55,0,0)).normalized()
+	spine=(spine+Vector3(sin(-ls*.8)*.55,0,-hips*.7+(.05*sin(t*1.45) if fast<.3 else 0.))*(1.-o_)).normalized()
 	# 휘청이며 버티기, 뒤로 젖혀 피하기
-	if wob>0.: spine=(spine+(fr0*sin(t*15.)*.55+cr0*cos(t*11.)*.45)*minf(1.,wob*2.2)).normalized()
+	if wob>0.: spine=(spine+(fr*sin(t*15.)*.55+cr0*cos(t*11.)*.45)*minf(1.,wob*2.2)).normalized()
 	if dodge>0.: spine=(spine-Vector3(0,.55,0)*sin(dodge*PI)+Vector3(-.75,0,.9*dodge_side*.4)*sin(dodge*PI)).normalized()
 	j[J.SPINE]=hp+spine*L.spine*.5
 	j[J.NECK]=hp+spine*L.spine
 	j[J.HEAD]=j[J.NECK]+(spine+Vector3.UP*1.1).normalized()*.04
-	var right=B*Vector3(0,0,1)
-	var cr=Basis(Vector3.UP,.25*(1.-facing))*right
+	var cr=Basis(Vector3.UP,.25*(1.-facing)-ls*.28)*cr0
 	for i in 2: j[[J.UL,J.UR][i]]=j[J.NECK]-spine*.045+cr*L.shoulder*(-1. if i==0 else 1.)
-	# 팔
-	var fr=B*Vector3(1,0,0)
+	# --- 팔
+	var top_bt=bt*Transform3D(Basis.IDENTITY,Vector3(0,.15,0))
 	for i in 2:
 		var z=-1. if i==0 else 1.
-		var g=fr*.14+cr*z*.34+Vector3(0,-.22+low*.3,0)
+		var u=j[[J.UL,J.UR][i]]
+		var sway_=.03*sin(t*(2.1+.7*i)+i*2.)+.05*fast*sin(t*5.+i*1.7)
+		var g=fr*.12+cr*z*(.32+.05*fast)+Vector3(0,-.22+low*.34+sway_,0)
+		var grab=null
 		if push>=0.:
-			var ph=sin(push*TAU+(0. if i==0 else PI))
-			g=fr*(.36*ph+.02)+cr*z*.20+Vector3(0,-.24+.20*absf(ph),0)
+			var ph=sin(push*TAU-.5+(0. if i==0 else PI))
+			g=fr*(.40*ph+.04)+cr*z*.20+Vector3(0,-.24+.22*absf(ph),0)
 		elif point>0.:
 			# 파트너에게 외치며 내지르기: 크게 당겼다가 쭉
 			if point>.52: g=(-fr*.40+cr*z*.20+Vector3(0,.10,0)) if i==1 else (fr*.30+cr*z*.16+Vector3(0,.12,0))
 			else: g=(fr*.60+Vector3(0,.10,0)) if i==1 else (-fr*.36+cr*z*.30+Vector3(0,-.16,0))
 		elif r.boost>0.: g=-fr*.50+cr*z*.26+Vector3(0,.06+.04*sin(t*30.+i),0)
 		elif wob>0.: g=cr*z*(.36+.10*sin(t*21.+i*3.))+Vector3(0,.20*sin(t*23.+i*3.1),0)+fr*.16*cos(t*19.+i*2.)
+		elif r.stall>0.: g=Vector3(0,.60,0)+cr*z*.1 if i==1 else cr*z*.40+Vector3(0,-.1,0)
 		elif plant>0. and i==1: g=(-cr*.10-fr*.42+Vector3(0,.02,0))
-		elif rail and r.where>0. and int(r.run_no)%3==1: g=(fr*.10+cr*z*.40+Vector3(0,.34,0)) if i==0 else (cr*z*.10+Vector3(0,-.44,0))
-		elif rail and int(r.run_no)%3==2: g=fr*.30*(1. if i==0 else -1.)+cr*z*.34+Vector3(0,.16,0)
+		elif man>0.: g=cr*z*(.46+.04*sin(t*9.+i))+Vector3(0,.14+(.10+.16*(1.-man/2.4))*sin(t*5.2+i*PI),0)-fr*.05
+		elif gk==1 or gk==2: g=cr*z*.48+Vector3(0,.16+sin(t*8.+i*2.4)*.10,0)+fr*.05
+		elif gk==3: g=(cr*z*.46+Vector3(0,.26,0)) if i==0 else (cr*z*.44+Vector3(0,.02,0)-fr*.12)
 		elif rail: g=cr*z*.46+Vector3(0,.12+sin(t*9.+i*2.4)*.1,0)+fr*.06
 		elif r.slide>.3: g=(cr*z*.44+Vector3(0,.22,0)) if i==0 else (-fr*.05+cr*z*.3+Vector3(0,-.42,0))
 		elif wall: g=(cr*z*.4+Vector3(0,.2,0)) if i==0 else (cr*z*.32+Vector3(0,-.34,0))
 		elif air:
-			if kind==0: g=cr*z*.42+Vector3(0,.30,0)                                         # 활짝
-			elif kind==1: g=fr*.22+cr*z*(-.05)+Vector3(0,-.10,0)                            # 몸에 붙이고 팽이
-			elif kind==2: g=fr*.30+cr*z*.10+Vector3(0,-.42,0)                               # 두 손으로 보드 잡기
-			elif kind==3: g=(cr*z*.40+Vector3(0,.34,0)) if i==0 else (cr*z*.12+Vector3(0,-.48,0)) # 한 손은 하늘, 한 손은 보드
-			elif top_k>.35:
-				# 꼭대기에서는 뛸 때마다 다른 멋: 보드 잡기, 두 손 번쩍, 옆으로 뻗기
-				match r.jumps%3:
-					0: g=(fr*.10+cr*z*.14+Vector3(0,-.52,0)) if i==1 else (cr*z*.42+Vector3(0,.40,0))
-					1: g=cr*z*.26+Vector3(0,.50,0)
-					_: g=(cr*z*.56+Vector3(0,.12,0)) if i==0 else (-fr*.12+cr*z*.10+Vector3(0,-.52,0))
-			elif r.v.y>0.: g=cr*z*.28+Vector3(0,.50,0)+fr*.14
-			else: g=cr*z*.56+Vector3(0,.22+.06*sin(t*16.+i*2.),0)-fr*.10
-		elif absf(tip)>.34 and fast>.35: g=(-cr*signf(tip)*0.+cr*z*.46+Vector3(0,.26,0)) if (z>0.)==(tip>0.) else (cr*z*.34+Vector3(0,-.44,0)+fr*.08)   # 파고들 때 안쪽 손은 땅으로
-		elif fast>.55: g=-fr*(.24+.16*fast)+cr*z*.38+Vector3(0,-.10+.03*sin(t*13.+i*2.),0)
-		if high>0. and (i==0)==(high_side<0.): g=fr*.15+cr*z*.22+Vector3(0,.36,0)
+			if kind==0: g=cr*z*(.40+.06*sin(s*PI))+Vector3(0,.10+.26*sin(s*PI),0)
+			elif kind==1:
+				var who=1 if r.trick==4 else 0
+				if i==who: grab=[Vector3(.18,-.02,.04),Vector3(-.18,-.02,-.06),Vector3(0,.02,-.60)][r.trick-4]
+				g=cr*z*.42+Vector3(0,.44,0)-fr*.08
+			elif kind==2: g=fr*.30+cr*z*.10+Vector3(0,-.42,0)
+			elif kind==3:
+				if i==1: grab=Vector3(.18,-.02,.08)
+				g=cr*z*.40+Vector3(0,.40,0)
+			elif ollie<.30:
+				# 뛰는 순간 두 팔이 위로 치솟는다.
+				g=cr*z*.26+Vector3(0,lerpf(-.30,.52,smoothstep(0.,.14,ollie)),0)+fr*.16
+			elif top_k>.35: g=[cr*z*.44+Vector3(0,.30,0),cr*z*.52+Vector3(0,.08,0),cr*z*.36+Vector3(0,.42 if i==0 else -.10,0)][r.jumps%3]
+			elif r.v.y>0.: g=cr*z*.34+Vector3(0,.40,0)+fr*.12
+			else: g=cr*z*.52+Vector3(0,.20+.06*sin(t*16.+i*2.),0)-fr*.06
+		elif absf(tip)>.34 and fast>.35: g=(cr*z*.46+Vector3(0,.26,0)) if (z>0.)==(tip>0.) else (cr*z*.34+Vector3(0,-.44,0)+fr*.08)   # 파고들 때 안쪽 손은 땅으로
+		elif fast>.72: g=-fr*(.20+.14*fast)+cr*z*.30+Vector3(0,-.12+.03*sin(t*13.+i*2.),0)
+		if o_>.2:
+			if i==0: grab=Vector3(0,.03,-.56)
+			else: g=cr*z*.13+Vector3(0,-.44,0)+fr*.05
+		if touch!=null and o_>.3 and (i==1 or both):
+			g=(rig.global_transform.affine_inverse()*touch-u+(cr*z*.10 if both else Vector3.ZERO)).limit_length((L.arm+L.fore)*1.10)
+			grab=null
+		if high>0. and (i==0)==(high_side<0.):
+			g=fr*.15+cr*z*.22+Vector3(0,.36,0)
+			grab=null
 		# 손은 조금 지나쳤다가 제자리에 선다.
-		var q=minf(dt,.034)
-		hand_v[i]+=((g-hands[i])*300.-hand_v[i]*21.)*q
-		hands[i]+=hand_v[i]*q
-		hands[i]=hands[i].limit_length(.72)
-		var u=j[[J.UL,J.UR][i]]
+		var hq=minf(dt,.034)
+		if grab!=null:
+			var to=(top_bt*grab-u)
+			g=to if o_>.2 else g.lerp(to,hold_)
+		hand_v[i]+=((g-hands[i])*300.-hand_v[i]*21.)*hq
+		hands[i]+=hand_v[i]*hq
+		hands[i]=hands[i].limit_length(.80)
 		# 아주 빠른 순간에는 팔이 그림처럼 늘어난다.
 		var long=1.+clampf(hand_v[i].length()*.035-.08,0.,.30)
-		var e=knee(u,u+hands[i]*long,L.arm*long,L.fore*long,-fr*.7+Vector3(0,-.6,0)+cr*z*.35)
+		if grab!=null: long=clampf(hands[i].length()/(L.arm+L.fore)*1.02,1.,1.45)
+		var e=knee(u,u+hands[i]*(1. if grab!=null else long),L.arm*long,L.fore*long,-fr*.7+Vector3(0,-.6,0)+cr*z*.35)
 		j[[J.LL,J.LR][i]]=e[0]
 		j[[J.WL,J.WR][i]]=e[1]
 	# 오래 서 있으면 저절로 논다.
-	rest_t=rest_t+dt if sp<.4 and r.state=="ground" and not front else 0.
-	if rest_t>4. and act=="":
-		play(["yes","dance","phone","arms"][randi()%4])
-		rest_t=-2.
+	if rest_t>5. and act=="":
+		play(["nose","nose","dance","phone","arms","chest"][randi()%6])
+		rest_t=2.
 	# 사람 동작을 상체에 섞기
 	point=maxf(0.,point-dt)
-	if act!="":
+	if act=="nose":
+		act_t+=dt
+		var e_=sin(clampf(act_t/1.1,0.,1.)*PI)
+		var u=j[J.UR]
+		var k_=knee(u,j[J.HEAD]+fr*.17+Vector3(0,.10,0)+cr*(.07*sin(act_t*9.)),L.arm,L.fore,-fr*.2+Vector3(0,-1,0)+cr*.5)
+		j[J.LR]=j[J.LR].lerp(k_[0],minf(1.,e_*1.8))
+		j[J.WR]=j[J.WR].lerp(k_[1],minf(1.,e_*1.8))
+		glad=.2
+		if act_t>1.1: act=""
+	elif act!="":
 		act_t+=dt
 		var end=Doll.span(act)
 		if act_t>end: act=""
 		act_w=move_toward(act_w,0. if act=="" or act_t>end-.16 else 1.,dt*9.)
 		if act!="":
-			var c=Doll.fit(Doll.clip(act,act_t))
+			var c=Doll.fit(Doll.clip(act,act_t),false,Doll.LEG)
 			var A=Basis(Vector3.UP,PI*.42+turn*.4)
 			for i in range(J.SPINE,J.WR+1): j[i]=j[i].lerp(hp+A*(c[i]-c[0]),act_w*(.55 if i<4 else .95))
 	else: act_w=move_toward(act_w,0.,dt*8.)
+	# --- 발: 보드 위 제자리에서 얼마나 떨어졌는지로 움직인다.
+	var place=[Vector3(0,.165,-.28),Vector3(0,.165,.33)]
+	var toe=[Vector3(.8,0,-.6+.35*fast),Vector3(1.,0,.12)]
+	var free_=[Vector3.ZERO,Vector3.ZERO]
+	var loose=[0.,0.]
+	if air and ollie<.5:
+		place[0].z=lerpf(-.04,-.38,smoothstep(.04,.20,ollie))     # 앞발이 판을 끌어 올린다
+		place[1].z=lerpf(.52,.33,smoothstep(.10,.30,ollie))
+		free_[1].y=.12*smoothstep(.05,.12,ollie)*(1.-smoothstep(.16,.30,ollie))
+	if man>0. or gk==1: place[1].z=.48
+	if gk in [2,4]: place[0].z=-.46
+	if caught and kind<0:
+		caught=false
+		catch_=true
+	if kind==0 and s>.80: caught=true
+	if kind==0:
+		# 발끝으로 튕기고, 판이 도는 동안 무릎을 당겼다가, 두 발로 딱 잡는다.
+		var w=smoothstep(.02,.16,s)*(1.-smoothstep(.76,.94,s))
+		var flick=smoothstep(.0,.10,s)*(1.-smoothstep(.16,.44,s))
+		var d=signf(tk[2]) if tk[2]!=0. else 0.
+		loose=[w,w]
+		free_[0]=Vector3(-.30*d*flick,.30*w+.10*flick,-.16*flick)
+		free_[1]=Vector3(.12*flick*(1. if tk[3]!=0. else .2),.27*w,.10*w)
+	if push>=0.:
+		# 뒷발로 땅을 차고 다시 올라탄다. 빠를수록 짧고 가볍게.
+		var p=push
+		var w=smoothstep(0.,.15,p)*(1.-smoothstep(.76,.98,p))
+		var power=lerpf(1.,.72,fast)
+		var reach_=lerpf(-.36,.64*power,smoothstep(.14,.56,p))
+		var up_=.30*smoothstep(.54,.74,p)*(1.-smoothstep(.80,1.,p))+.14*sin(clampf(p/.15,0.,1.)*PI)
+		loose[1]=w
+		free_[1]=Vector3(.27,-.105+up_,reach_-.33)*w+Vector3(0,.12*(1.-w)*float(p>.7),0)
+		toe[1]=toe[1].lerp(Vector3(.1,-.5*smoothstep(.40,.60,p)*(1.-smoothstep(.70,.85,p)),-1.),w)
+		toe[0]=toe[0].lerp(Vector3(.25,0,-1.),w)
+	elif ground and r.wish.length()<.1 and sp>.45 and sp<3.4 and not front and man<=0.:
+		# 뒤꿈치를 땅에 끌며 멈춘다.
+		if not dragging: drag_=true
+		dragging=true
+		free_[1]=Vector3(.24,-.10,.06)
+		loose[1]=.8
+		toe[1]=Vector3(.3,.35,-1.)
+	else:
+		dragging=false
+		if r.slide>.3: free_[1]=Vector3(0,0,.04)
+	if o_>0.:
+		free_[0]=free_[0].lerp(Vector3.ZERO,o_)
+	var side_=Basis(Vector3.UP,facing*.7+turn*.7)*Vector3(0,0,1)
+	var flat_=Transform3D(Basis.from_euler(Vector3(P_,turn,plank.rotation.z)),bpos)
+	for i in 2:
+		var z=-1. if i==0 else 1.
+		offs[i]=offs[i].lerp(free_[i],1.-exp(-dt*34.))
+		var h=hp+side_*z*.085+Vector3(0,-.03,0)
+		j[[J.HL,J.HR][i]]=h
+		var f=flat_*place[i]+offs[i]
+		if o_>0.: f=f.lerp([Vector3(.07,.0,-.12),Vector3(.02,.0,.17)][i],o_)
+		var td=(flat_.basis*toe[i]).normalized() if loose[i]<.5 else toe[i].normalized()
+		if o_>.5: td=Vector3(.75,0,-.65) if i==0 else Vector3(.85,0,.25)
+		var e=knee(h,f+Vector3(0,.10,0),L.thigh*Doll.LEG,L.shin*Doll.LEG,Basis(Vector3.UP,facing*.7)*Vector3(1,.15,z*(.45+.25*low)))
+		j[[J.KL,J.KR][i]]=e[0]
+		j[[J.AL,J.AR][i]]=e[1]
+		j[[J.BL,J.BR][i]]=e[1]+td.normalized()*.13
+	if fell: j=tumble(j,r)
+	else: doll.transform=Transform3D.IDENTITY
 	# 앞 자세에서 물 흐르듯 이어 준다.
 	if prev!=null and not front:
 		var k=1.-exp(-dt*(24. if r.spin>0. or act!="" else 30.))
-		for i in range(J.SPINE,J.WR+1): j[i]=hp+(prev[i]-prev[0]).lerp(j[i]-hp,k)
+		for i in range(J.SPINE,J.WR+1): j[i]=j[0]+(prev[i]-prev[0]).lerp(j[i]-j[0],k)
+		if fell or was_fell>0.:
+			for i in range(J.HL,18): j[i]=prev[i].lerp(j[i],k)
+			j[0]=prev[0].lerp(j[0],k)
+	was_fell=.25 if fell else was_fell-dt
 	prev=j.duplicate()
-	# 다리
-	var bb=Transform3D(Basis.from_euler(Vector3(pitch,turn,tip*.5*float(not air))),board.position+Vector3(0,.165,0))
-	var hside=Basis(Vector3.UP,facing*.7+turn*.7)*Vector3(0,0,1)
-	for i in 2:
-		var z=-1. if i==0 else 1.
-		var h=hp+hside*z*.085+Vector3(0,-.03,0)
-		j[[J.HL,J.HR][i]]=h
-		var f=bb*Vector3(-.0,0.,z*(.3 if i==0 else .33))
-		var toe=bb.basis*Basis(Vector3.UP,(.55 if i==0 else -.12)+facing*.5*float(i==0))*Vector3(.13,0,0)
-		if r.spin>0.: f+=Vector3(0,lift*.9,0)
-		if push>=0. and i==1:
-			# 뒷발로 땅을 차고 다시 올라탄다.
-			var p=push
-			var w=smoothstep(0.,.16,p)*(1.-smoothstep(.78,1.,p))
-			var sweep=smoothstep(.1,.62,p)
-			var g=Vector3(.3,.07+.36*smoothstep(.55,.82,p)*(1.-smoothstep(.82,1.,p))+.1*(1.-smoothstep(0.,.2,p)),lerpf(-.42,.72,sweep))
-			f=f.lerp(g,w)
-			toe=toe.lerp(Vector3(.0,-.05-.1*smoothstep(.4,.7,p),-.14),w)
-		var e=knee(h,f+Vector3(0,.10,0),L.thigh,L.shin,Basis(Vector3.UP,facing*.7)*Vector3(1,.15,z*.45))
-		j[[J.KL,J.KR][i]]=e[0]
-		j[[J.AL,J.AR][i]]=e[1]
-		j[[J.BL,J.BR][i]]=e[1]+toe
-	doll.look=Vector3(.25+sin(t*.8)*.08,-.05-low*.12+(clampf(r.v.y*.03,-.4,.3) if air else 0.),-1.).normalized() if not front else Vector3(1.,.02,-.35).normalized()
+	doll.look=(Vector3(-1.,-.1,0) if false else Vector3(.25+sin(t*.8)*.08+sin(lh)*.75,-.05-low*.12+(clampf(r.v.y*.03,-.4,.3) if air else 0.),-1.)).normalized() if not front else Vector3(1.,.02,-.35).normalized()
 	doll.apply(j)
 	blink-=dt
 	if blink<-.12: blink=randf_range(1.6,4.)
@@ -300,7 +418,7 @@ func pose(dt,r):
 	# 눈매: 0 보통 1 깜빡 2 외침 3 눈웃음 4 이 악물기 5 놀람 6 아픔 7 장난 웃음 8 집중 9 감탄. 입은 따로 고른다.
 	var e=0
 	var m=0
-	if sting>0.:
+	if sting>0. or fell:
 		e=6
 		m=6
 	elif wob>0. or dodge>.2:
@@ -333,6 +451,18 @@ func pose(dt,r):
 		m=8 if sin(t*.9)>-.3 else 9
 	# 목소리가 나는 동안에는 입을 놀린다.
 	if talking: m=[2,1,3,5,1,2,9][int(t*12.)%7]
+	# 서 있을 때는 기분이 바뀐다: 눈매와 입을 섞은 표정들
+	if e==0 and m==0:
+		if off>.6: 
+			var q=MOODS[int(t*.37)%MOODS.size()]
+			e=q[0]
+			m=q[1]
+		elif r.manual>0.: 
+			e=8
+			m=8
+	if touch!=null:
+		e=3
+		m=0 if sin(t*2.)>0. else 3
 	cell=e
 	lips=m
 	# 눈동자는 보는 곳을 따라간다.
@@ -351,6 +481,16 @@ func pose(dt,r):
 	flame.scale=Vector3(1.,1.,1.4+sin(t*47.)*.35) if r.boost>0. else Vector3.ONE*.7
 	hip_at=doll.global_transform*Transform3D(Basis(doll.sk.get_bone_pose_rotation(Doll.CHEST)),hp)
 var low_v=0.
+var lh=0.            # 고개, 어깨, 보드가 차례로 기운다
+var ls=0.
+var lb=0.
+var ollie=9.         # 뛴 뒤 흐른 시간
+var off=0.           # 보드에서 내려선 정도
+var absorb=0.        # 턱을 넘을 때 무릎이 받아 주는 높이
+var last_pos=null
+var fell=false
+var offs=[Vector3.ZERO,Vector3.ZERO]  # 발이 보드에서 떨어진 만큼
+var bpos=Vector3.ZERO
 var hand_v=[Vector3.ZERO,Vector3.ZERO]
 var point=0.         # 내지르기
 var paint=null       # 붓 잔상
@@ -443,6 +583,7 @@ func flutter(dt,cam,vel):
 			var q=pts[i]
 			pts[i]=q+(q-r.old[i])*.86+(blow+Vector3(0,-6.,0))*dt*dt*7.
 			r.old[i]=q
+		for i in range(1,pts.size()-1): pts[i]=pts[i].lerp((pts[i-1]+pts[i+1])*.5,.30)   # 꺾이지 않고 부드럽게 휜다
 		for k in 3:
 			for i in range(1,pts.size()):
 				var d=pts[i]-pts[i-1]
@@ -478,3 +619,64 @@ func stamp(g):
 	for i in 17:
 		g.o.set_bone_pose_position(i,doll.sk.get_bone_pose_position(i))
 		g.o.set_bone_pose_rotation(i,doll.sk.get_bone_pose_rotation(i))
+
+var hips=0.
+var caught=false
+var dragging=false
+var drag_=false      # 뒤꿈치를 끌기 시작한 순간
+var catch_=false     # 도는 판을 두 발로 딱 잡은 순간
+var touch=null       # 손을 뻗는 자리(세상 좌표)
+var both=false
+func top_at():
+	var o=doll.sk.global_transform*doll.sk.get_bone_pose_position(Doll.HEAD)
+	return o+global_basis.y*.30-global_basis.z*-.02
+var was_fell=0.
+# 넘어지는 세 가지: 앞으로 구르기, 엉덩방아, 달려 나가며 버티기. 보드는 혼자 굴러가다 돌아온다.
+func tumble(j,r):
+	var L=Doll.len_
+	var k=1.-r.bail/r.BAIL[r.bail_kind]
+	var far=sin(minf(1.,k*1.04)*PI)
+	board.transform=Transform3D(Basis(Vector3.UP,far*2.4)*Basis(Vector3.BACK,TAU*smoothstep(.05,.42,k)),Vector3(.35*far,.55*sin(clampf(k/.42,0.,1.)*PI),-1.5*far))
+	plank.rotation.z=0.
+	doll.transform=Transform3D.IDENTITY
+	var A=Basis(Vector3.UP,PI*.5)
+	if r.bail_kind==2:
+		var c=Doll.fit(Doll.clip("sprint" if k<.55 else "jog",t*1.15),false,Doll.LEG)
+		for i in 18: j[i]=A*c[i]
+		for i in [J.LL,J.WL,J.LR,J.WR]: j[i]+=Vector3(0,.10+.06*sin(t*24.+i),0)
+		return j
+	var c=Doll.fit(Doll.clip("crouch",t),false,Doll.LEG)
+	for i in 18: j[i]=A*c[i]
+	if r.bail_kind==0:
+		var e=smoothstep(0.,.52,k)
+		var curl=1.-smoothstep(.50,.80,k)
+		# 몸을 동그랗게 말고 두 바퀴
+		for i in range(1,18): j[i]=j[i].lerp(j[0]+(j[i]-j[0])*.62+Vector3(0,.04,-.10),curl)
+		var mid=Vector3(0,.42,0)
+		var T=Basis(Vector3.RIGHT,-TAU*2.*e)
+		doll.transform=Transform3D(T,mid-T*mid+Vector3(0,.30*absf(sin(e*PI*2.))-.06*curl,0))
+	else:
+		var sit=1.-smoothstep(.62,.90,k)
+		var hp=Vector3(0,.17,.05)
+		var spine=Vector3(0,.86,.42+.10*sin(t*20.)*(1.-smoothstep(0.,.3,k))).normalized()
+		var g=j.duplicate()
+		g[0]=hp
+		g[J.SPINE]=hp+spine*L.spine*.5
+		g[J.NECK]=hp+spine*L.spine
+		g[J.HEAD]=g[J.NECK]+Vector3(0,.04,-.01)
+		for i in 2:
+			var x=-1. if i==0 else 1.
+			var u=g[J.NECK]-spine*.045+Vector3(x*L.shoulder,0,0)
+			g[[J.UL,J.UR][i]]=u
+			var e=knee(u,Vector3(x*.30,.05,.42),L.arm,L.fore,Vector3(x,.2,.5))
+			g[[J.LL,J.LR][i]]=e[0]
+			g[[J.WL,J.WR][i]]=e[1]
+			var h=hp+Vector3(x*.085,-.02,0)
+			g[[J.HL,J.HR][i]]=h
+			var up_=.30*(1.-smoothstep(.08,.30,k))*(1.+.4*sin(t*17.+i*2.))
+			e=knee(h,Vector3(x*.17,.12+up_,-.60),L.thigh*Doll.LEG,L.shin*Doll.LEG,Vector3(x*.3,1,0))
+			g[[J.KL,J.KR][i]]=e[0]
+			g[[J.AL,J.AR][i]]=e[1]
+			g[[J.BL,J.BR][i]]=e[1]+Vector3(x*.04,.11,-.03)
+		for i in 18: j[i]=j[i].lerp(g[i],sit)
+	return j

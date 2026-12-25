@@ -47,21 +47,24 @@ static func mix_(a,b,k):
 
 # 자료의 관절을 이 몸의 길이로 옮긴다. 방향은 그대로 두고 길이만 바꾼다.
 const LINKS=[[J.NECK,J.PELVIS],[J.HEAD,J.NECK],[J.UL,J.NECK],[J.LL,J.UL],[J.WL,J.LL],[J.UR,J.NECK],[J.LR,J.UR],[J.WR,J.LR],[J.HL,J.PELVIS],[J.KL,J.HL],[J.AL,J.KL],[J.BL,J.AL],[J.HR,J.PELVIS],[J.KR,J.HR],[J.AR,J.KR],[J.BR,J.AR]]
-static func fit(c,sit=false):
+static func fit(c,sit=false,leg=1.):
 	var B=Shapes.bind
 	var o=PackedVector3Array()
 	o.resize(18)
 	o[0]=c[0]
-	for l in LINKS: o[l[0]]=o[l[1]]+(c[l[0]]-c[l[1]]).normalized()*B[l[0]].distance_to(B[l[1]])
+	for l in LINKS: o[l[0]]=o[l[1]]+(c[l[0]]-c[l[1]]).normalized()*B[l[0]].distance_to(B[l[1]])*(leg if l[0] in [J.KL,J.AL,J.KR,J.AR] else 1.)
 	o[J.SPINE]=(o[J.PELVIS]+o[J.NECK])*.5
 	if not sit:
 		var up=B[J.AL].y+minf(c[J.AL].y,c[J.AR].y)-ankle-minf(o[J.AL].y,o[J.AR].y)
 		for i in 18: o[i].y+=up
 	return o
 static var ankle=.1
+const LEG=1.10      # 주인공은 다리가 길다
+var big={}          # 뼈마다 키우는 정도: 머리, 손, 발은 크게
 
 # 옷차림: skin hair style wear(jacket shirt tshirt coat) top sleeve bottom legs(pants slacks shorts skirt) shoe ...
 func dress(l,own=true,low=true):
+	hero_=l.get("wear","")=="hero"
 	load_moves()
 	Shapes.open()
 	var B=Shapes.bind
@@ -140,12 +143,16 @@ func finish(k,own):
 	sk=k.puppet(rests,own)
 	body=sk.get_meta("body")
 	add_child(sk)
+	if hero_:
+		var v=Vector3.ONE
+		big={HEAD:v*1.17,SWING:v*1.17,HL:v*1.24,HR:v*1.24,OL:Vector3(1.16,1.10,1.14),OR:Vector3(1.16,1.10,1.14),TL:Vector3(.92,1,.92),TR:Vector3(.92,1,.92),SL:Vector3(.92,1,.92),SR:Vector3(.92,1,.92),HIP:Vector3(.93,1,.90),CHEST:Vector3(.96,1,.95)}
 	apply(PackedVector3Array(B))
 	return self
+var hero_=false
 static var rests=[]
 var sway=Vector3.ZERO      # 머리카락과 옷자락이 쏠리는 방향
 
-func seat(b,a,y,x):
+func seat(b,a,y,x,long=1.):
 	# a에 놓고 +y를 y로, +x를 x 가까이 맞춘다.
 	y=y.normalized()
 	x=(x-y*x.dot(y))
@@ -153,6 +160,7 @@ func seat(b,a,y,x):
 	var z=x.cross(y)
 	sk.set_bone_pose_position(b,a)
 	sk.set_bone_pose_rotation(b,Quaternion(Basis(x,y,z).orthonormalized()))
+	if big.size(): sk.set_bone_pose_scale(b,big.get(b,Vector3.ONE)*Vector3(1.,clampf(long,.9,1.6),1.))
 
 func apply(j):
 	var up=(j[J.NECK]-j[J.PELVIS])
@@ -172,15 +180,15 @@ func apply(j):
 		var e=j[[J.LL,J.LR][s]]
 		var w=j[[J.WL,J.WR][s]]
 		var f=(up.cross(cside)).normalized()
-		seat([AL,AR][s],u,e-u,f)
-		seat([FL,FR][s],e,w-e,f)
+		seat([AL,AR][s],u,e-u,f,u.distance_to(e)/len_.arm)
+		seat([FL,FR][s],e,w-e,f,e.distance_to(w)/len_.fore)
 		seat([HL,HR][s],w,w-e,f)
 		var h=j[[J.HL,J.HR][s]]
 		var n=j[[J.KL,J.KR][s]]
 		var a=j[[J.AL,J.AR][s]]
 		var b=j[[J.BL,J.BR][s]]
-		seat([TL,TR][s],h,n-h,hf)
-		seat([SL,SR][s],n,a-n,hf)
+		seat([TL,TR][s],h,n-h,hf,h.distance_to(n)/len_.thigh)
+		seat([SL,SR][s],n,a-n,hf,n.distance_to(a)/len_.shin)
 		var fd=b-a
 		fd.y*=.6
 		var fy=Vector3.UP
@@ -193,7 +201,7 @@ var look=null
 # 살아 있는 얼굴: 카메라가 보는 각도에 맞는 그림을 고른다. 바뀌는 자리에서 깜빡거리지 않게 조금 버틴다.
 var view=0
 func face(cam,cell,mouth,gaze,iris=0.):
-	var H=(sk.global_transform*Transform3D(Basis(sk.get_bone_pose_rotation(HEAD)),sk.get_bone_pose_position(HEAD))).affine_inverse()
+	var H=(sk.global_transform*Transform3D(Basis(sk.get_bone_pose_rotation(HEAD)).scaled_local(big.get(HEAD,Vector3.ONE)),sk.get_bone_pose_position(HEAD))).affine_inverse()
 	var q=H*cam-Vector3(.0162,.1485,0)
 	var yaw=absf(atan2(q.z,q.x))
 	var pit=atan2(q.y,Vector2(q.x,q.z).length())
