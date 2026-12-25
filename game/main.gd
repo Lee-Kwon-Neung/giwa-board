@@ -4,7 +4,7 @@ const Town=preload("res://town.gd")
 const Rider=preload("res://rider.gd")
 const Hero=preload("res://hero.gd")
 const Kit=preload("res://kit.gd")
-const VERSION="v0.3"
+const VERSION="v0.4"
 var town
 var rider
 var hero
@@ -46,6 +46,7 @@ var fight
 var crowd
 var stop=0.       # 때린 순간 잠깐 멈칫
 var slowmo=0.     # 진화와 결정타 장면
+var smear=0.      # 훅 나갈 때 몸이 늘어나는 정도
 var kick=0.       # 카메라가 훅 당겨지는 정도
 var pace_now=1.
 var pops=[]       # 화면에 붙는 숫자와 말풍선 [자리, 글, 나이, 색, 크기, 말풍선인지]
@@ -56,6 +57,7 @@ func _ready():
 	add_child(town)
 	var e=WorldEnvironment.new()
 	e.environment=Environment.new()
+	air=e.environment
 	e.environment.background_mode=Environment.BG_COLOR
 	e.environment.background_color=Color("b06ad0")
 	e.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
@@ -280,6 +282,7 @@ func on_did(what,data):
 			puff(rider.pos,4,Color("d8d0ea"),1.6,.18)
 			if data: shout("탓!","fff3d6")
 		"twice":
+			smear=.5
 			puff(rider.pos,14,Color("7fe8ff"),4.,.24)
 			shout("훅!","9ff2ff")
 		"boost":
@@ -287,6 +290,7 @@ func on_did(what,data):
 			shout("질주!","9ff2ff",1.5)
 			fight.rings.append([rider.pos+Vector3(0,.8,0),rider.ahead,0.,.35,3.4,"7ff4ff",.35])
 			kick=1.
+			smear=1.
 			stop=maxf(stop,.05)
 			buzz(35)
 			shake=.55
@@ -345,6 +349,7 @@ func step(real):
 		for i in n: rider.tick(delta/n)
 	touch_things(delta)
 	place(delta)
+	hours(delta)
 	fight.run(delta)
 	crowd.run(delta)
 	trains(delta)
@@ -355,6 +360,35 @@ func step(real):
 	audio.run(real)
 	speed_watch(real)
 	hud.queue_redraw()
+
+# 낮, 노을, 밤이 천천히 돈다. 한 바퀴 5분.
+var air
+var dim=0.
+var when=Vector3(1,0,0)
+var clock=20.
+func hours(dt):
+	clock+=dt
+	var p=fposmod(clock/300.,1.)
+	var dusk=smoothstep(.30,.40,p)*(1.-smoothstep(.52,.62,p))+smoothstep(.90,.95,p)*(1.-smoothstep(.95,1.,p))*.7
+	var night=smoothstep(.52,.62,p)*(1.-smoothstep(.90,.96,p))
+	when=Vector3(maxf(0.,1.-dusk-night),dusk,night)
+	var mix3=func(a,b,c): return Color(a)*when.x+Color(b)*when.y+Color(c)*when.z
+	air.ambient_light_color=mix3.call("c4d2ea","b8a4c8","9aa6e6")
+	air.ambient_light_energy=.74*when.x+.80*when.y+.82*when.z
+	sun.light_color=mix3.call("fff0cc","ffbe84","d8e0ff")
+	sun.light_energy=(.50*when.x+.54*when.y+.42*when.z)*(1. if fine else 2.6)
+	var far_=mix3.call("cfe6ea","f0a47e","5a56a0")
+	air.fog_light_color=far_
+	air.background_color=far_
+	var lamp=clampf(when.y*.75+when.z,0.,1.)
+	var C=Kit.CEL
+	C.set_shader_parameter("lamp",lamp)
+	C.set_shader_parameter("sky_lo",mix3.call("e4f2ee","f6b48a","9a70b0"))
+	C.set_shader_parameter("sky_hi",mix3.call("6aaee0","8a6aa8","232c66"))
+	C.set_shader_parameter("dim",dim)
+	town.puddles.material_override.set_shader_parameter("lamp",lamp)
+	town.pool_mat.albedo_color=Color(lamp,lamp,lamp)
+	dome.material_override.set_shader_parameter("w",when*(1.-dim*.7))
 
 func trains(_dt):
 	# 고가 위로 전철이 지나간다.
@@ -373,7 +407,6 @@ func speed_watch(delta):
 		sun.shadow_enabled=false
 		town.puddles.visible=false
 		Kit.CEL.set_shader_parameter("wet",0.)
-		sun.light_energy*=2.6   # 그림자를 끄면 이 렌더러의 빛 세기가 달라진다
 		get_viewport().msaa_3d=Viewport.MSAA_DISABLED
 		if get_window().size.x*get_window().size.y>1.2e6: get_viewport().scaling_3d_scale=.75
 
@@ -410,7 +443,13 @@ func place(delta):
 	var b=Basis(f.cross(rider.up).normalized(),rider.up,-f).orthonormalized()
 	hero.transform=Transform3D(b,rider.pos)
 	hero.front=mode=="title"
-	hero.pose(delta,rider)
+	# 애니처럼 초당 15번 끊어 그린다. 자리는 부드럽게 이어진다.
+	beat+=delta
+	if beat>=1./15. or mode=="title" and beat>=1./12.:
+		hero.pose(beat,rider)
+		beat=0.
+	smear=maxf(0.,smear-delta*5.)
+	hero.scale=Vector3(1.-.16*smear,1.-.10*smear,1.+.55*smear)
 	hero.flutter(delta,cam_at,rider.v)
 	# 착지할 자리
 	shade.visible=rider.state!="ground" or not fine
@@ -531,6 +570,7 @@ func draw_fx(delta):
 		mm.set_instance_custom_data(i,Color(f[6]*8+(mini(7,int(k*8.)) if f[6]!=2 else f[7]),f[8]+(f[2]*6. if f[6]==2 else 0.),0,0))
 
 # 가장 가까운 네온이 주인공과 파트너의 둘레에 비친다.
+var beat=0.
 var lamp_t=0.
 var rim=Color(0,0,0,0)
 var rim_goal=Color(0,0,0,0)
@@ -540,10 +580,10 @@ func neon(delta):
 	if lamp_t<=0.:
 		lamp_t=.12
 		var best=0.
-		rim_goal=Color(.55,.75,1.,.35)
+		rim_goal=Color(1.,.95,.85,.25)
 		for g in town.glowing:
 			var d=g[0].distance_to(rider.pos)
-			var k=g[3]*clampf(1.6-d/(g[1]+5.),0.,1.)
+			var k=(.15+.85*(when.y*.7+when.z))*g[3]*clampf(1.6-d/(g[1]+5.),0.,1.)
 			if k>best:
 				best=k
 				rim_goal=Color(g[2].r,g[2].g,g[2].b,clampf(k*1.5,.35,1.))

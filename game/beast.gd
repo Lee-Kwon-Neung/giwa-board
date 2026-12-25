@@ -28,7 +28,9 @@ func build(kind_,own=true):
 	for i in rest.size(): put(i)
 	return self
 
+var held=false      # 애니 박자 사이에는 자세를 그대로 둔다
 func put(i,move=Vector3.ZERO,turn=Vector3.ZERO,size=Vector3.ONE):
+	if held: return
 	sk.set_bone_pose_position(i,rest[i]+move)
 	sk.set_bone_pose_rotation(i,Quaternion.from_euler(turn))
 	sk.set_bone_pose_scale(i,size)

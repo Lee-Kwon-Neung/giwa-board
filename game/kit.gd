@@ -33,6 +33,8 @@ static func mats():
 		CEL.set_shader_parameter("atlas",load("res://art/atlas.png"))
 		INK=ShaderMaterial.new()
 		INK.shader=load("res://ink.gdshader")
+		INK.set_shader_parameter("tone",Color(.27,.21,.30))
+		INK.set_shader_parameter("bold",.85)
 
 func c(s,kind):
 	var q=Color.from_string(s,Color.WHITE) if s is String else s

@@ -15,7 +15,7 @@ def path(p,close=False):
     if close: c.close_path()
 def fill(p,h,a=1.): path(p,True); col(h,a); c.fill()
 def brush(p,w,h=INK):
-    """붓처럼 가운데가 굵고 끝이 가는 선"""
+    """펜촉처럼 가운데가 조금 굵고 끝이 가는 선"""; w*=.62
     q=[]; n=len(p); N=40
     def at(t):
         t*=n-1; i=min(int(t),n-2); u=t-i; g=lambda k:p[max(0,min(n-1,k))]; a,b,d,e=g(i-1),g(i),g(i+1),g(i+2); return tuple(.5*(2*b[k]+(d[k]-a[k])*u+(2*a[k]-5*b[k]+4*d[k]-e[k])*u*u+(3*b[k]-a[k]-3*d[k]+e[k])*u**3) for k in (0,1))
@@ -33,7 +33,7 @@ def eye(s,t,b,kind,slant=0.):
     lid=[(X(.075),t+.075+slant),(X(.125),t+.012+slant*.5),(X(.215),t-.012-slant*.4),(X(.305),t+.045-slant)]
     fill([(X(.085),t+.07+slant),(X(.13),t+.015+slant*.5),(X(.215),t-.005-slant*.4),(X(.292),t+.045-slant),(X(.288),b-.05),(X(.235),b-.004),(X(.15),b),(X(.095),b-.05)],'ffffff')
     if kind!='wide': fill([(X(.09),t+.066+slant),(X(.13),t+.018+slant*.5),(X(.215),t-.002-slant*.4),(X(.288),t+.044-slant),(X(.285),t+.07-slant),(X(.21),t+.036-slant*.4),(X(.135),t+.05+slant*.5)],'c9d2f2')
-    brush(lid,.040); brush([(X(.282),t+.03-slant),(X(.325),t+.012-slant),(X(.345),t-.012-slant)],.024); brush([(X(.14),b+.006),(X(.19),b+.012),(X(.25),b+.002)],.011)
+    brush(lid,.046); brush([(X(.14),b+.006),(X(.19),b+.012),(X(.25),b+.002)],.011)
 for k in range(10):
     cell(k); sh=[0,0,-.03,-.012,.012,-.055,.0,-.01,.02,-.04][k]
     for s in (-1,1):
@@ -45,7 +45,7 @@ for k in range(10):
         elif k==6: brush([(X(.31),.42),(X(.2),.48),(X(.1),.505)],.036); brush([(X(.31),.585),(X(.2),.53),(X(.1),.505)],.036)
         # 눈썹
         B={0:[(.075,.325),(.18,.272),(.32,.305)],1:[(.075,.34),(.18,.29),(.32,.32)],2:[(.055,.325),(.17,.262),(.325,.225)],3:[(.08,.29),(.19,.235),(.32,.28)],4:[(.045,.385),(.16,.325),(.325,.265)],5:[(.09,.235),(.2,.185),(.32,.23)],6:[(.07,.33),(.18,.33),(.31,.385)],7:[(.07,.33 if s>0 else .27),(.18,.285 if s>0 else .205),(.32,.32 if s>0 else .255)],8:[(.045,.38),(.17,.33),(.325,.285)],9:[(.08,.25),(.19,.2),(.32,.24)]}[k]
-        brush([(X(a),y) for a,y in B],.044,'a83258')
+        brush([(X(a),y) for a,y in B],.044,'8a2c4a')
         if k in (3,7,9): 
             for d in (0,.03,.06): brush([(X(.25+d),.655),(X(.235+d),.69)],.010,'ff7d86')
         elif k in (0,1,2,5): oval(X(.28),.665,.05,.024,'ff9a94',.55)
@@ -62,7 +62,7 @@ for k in range(10):
         fill([(.5-w,y+.005),(.5-w*.5,y-.008),(.5,y+.006),(.5+w*.5,y-.008),(.5+w,y+.005),(.5+w*.78,y+h*.68),(.5,y+h),(.5-w*.78,y+h*.68)],INK); fill([(.5-w*.88,y+.012),(.5,y+.016),(.5+w*.88,y+.012),(.5+w*.8,y+.045),(.5,y+.05),(.5-w*.8,y+.045)],'ffffff'); fill([(.5-w*.55,y+h*.78),(.5-w*.2,y+h*.56),(.5+w*.2,y+h*.56),(.5+w*.55,y+h*.78),(.5,y+h*.93)],'f0607a')
     if k==6: c.save(); fill([(.80,.36),(.775,.43),(.80,.47),(.825,.43)],'8fe4ff'); c.restore()
 def iris(x,y,r,a,b,d,k=1.35):
-    oval(x,y,r,r*k,INK); oval(x,y+.004,r*.84,r*k*.86,a); oval(x,y+r*.62,r*.60,r*.58,b); oval(x,y-.002,r*.42,r*k*.46,INK); c.save(); oval(x,y-r*k*.5,r*.80,r*.52,d,.75); c.restore(); oval(x+r*.36,y-r*.62,r*.33,r*.42,'ffffff'); oval(x-r*.40,y+r*.55,r*.17,r*.19,'ffffff')
+    oval(x,y,r,r*k,INK); oval(x,y+.004,r*.84,r*k*.86,a); oval(x,y+r*.55,r*.62,r*.62,b,.8); oval(x,y-.002,r*.42,r*k*.46,INK); c.save(); oval(x,y-r*k*.5,r*.80,r*.52,d,.75); c.restore(); oval(x+r*.30,y-r*.55,r*.30,r*.38,'ffffff')
 cell(10); [iris(.5+s*.188,.49,.076,'1f9be8','7ff0ff','15306e') for s in (-1,1)]
 cell(11); [iris(.5+s*.190,.485,.050,'1f9be8','7ff0ff','15306e') for s in (-1,1)]
 # --- 파트너: 0 보통 1 눈웃음 2 화남 3 놀람, 눈동자는 12~14번 칸
@@ -72,7 +72,7 @@ def pal(k,e,lash,w,h,gap,y0,mouth):
         if e==1: brush([(X(gap-w*.9),y0+.04),(X(gap-w*.4),y0-h*.55),(X(gap+w*.4),y0-h*.55),(X(gap+w*.95),y0+.04)],.05)
         else:
             H=h*(1.12 if e==3 else 1.); cut=.34 if e==2 or k>0 and e==0 else 0.
-            oval(X(gap),y0,w+.022,H+.022,INK); oval(X(gap),y0,w,H,'ffffff')
+            oval(X(gap),y0,w+.013,H+.013,INK); oval(X(gap),y0,w,H,'ffffff')
             if cut: q=cut*(1.25 if e==2 else .8); c.save(); c.rectangle(0,0,1,1); c.clip(); fill([(X(gap-w*1.25),y0-H*(.62-q)),(X(gap),y0-H*(.80-q*.35)),(X(gap+w*1.25),y0-H*1.0),(X(gap+w*1.3),y0-H*1.35),(X(gap-w*1.25),y0-H*1.35)],lash); brush([(X(gap-w*1.2),y0-H*(.60-q)),(X(gap),y0-H*(.78-q*.35)),(X(gap+w*1.25),y0-H*.98)],.045); c.restore()
         if k<2: oval(X(gap+w*1.25),y0+h*1.18,.052,.030,'ff8fae',.8)
     y=y0+h*1.25
@@ -84,3 +84,17 @@ for k,(lash,w,h,gap,y0,m) in enumerate(P):
     for e in range(4): cell(k*4+e,True); pal(k,e,lash,w,h,gap,y0,m)
     cell(12+k,True); [iris(.5+s*gap,y0+.01,w*(.74-.06*k),['ff5a7a','ff4a6a','ffb01a'][k],['ffc0a0','ffb08a','fff0a0'][k],['8a1a4a','7a1240','a84a10'][k],h/w*.98) for s in (-1,1)]
 sf.write_to_png(OUT); print('ok')
+# --- 컷인 그림: 주인공 눈매와 파트너 셋의 눈매를 크게 (game/art/cut.png 1024x1024, 256줄 넷)
+sf=cr.ImageSurface(cr.FORMAT_ARGB32,1024,1024); c=cr.Context(sf); c.set_line_cap(cr.LINE_CAP_ROUND); c.set_line_join(cr.LINE_JOIN_ROUND)
+def band(i,skin,shade):
+    c.identity_matrix(); c.reset_clip(); c.rectangle(0,i*256,1024,256); c.clip(); c.translate(0,i*256); c.scale(256,256); c.rectangle(0,0,4,1); col(skin); c.fill(); fill([(-.1,-.1),(4.1,-.1),(4.1,.20),(3.2,.30),(2.6,.20),(2.0,.34),(1.4,.20),(.8,.30),(-.1,.18)],shade)
+def bigeye(x,s,white,a,b,lid,tilt,w=.42,h=.30,look=0.):
+    X=lambda q:x+s*q
+    fill([(X(-w*.92),.56-tilt*.4),(X(-w*.5),.42-tilt*.2),(X(w*.2),.36+tilt*.2),(X(w*.9),.44+tilt*.5),(X(w*.78),.70),(X(w*.2),.56+h),(X(-w*.5),.54+h*.9)],white)
+    c.save(); path([(X(-w*.92),.56-tilt*.4),(X(-w*.5),.42-tilt*.2),(X(w*.2),.36+tilt*.2),(X(w*.9),.44+tilt*.5),(X(w*.78),.70),(X(w*.2),.56+h),(X(-w*.5),.54+h*.9)],True); c.clip(); iris(x+look,.60,.20,a,b,INK,1.25); fill([(x-w,.2),(x+w,.2),(x+w,.50),(x,.46),(x-w,.52)],INK,.28); c.restore()
+    brush([(X(-w*1.05),.60-tilt*.5),(X(-w*.5),.41-tilt*.2),(X(w*.2),.345+tilt*.2),(X(w*1.08),.45+tilt*.6)],.105); brush([(X(-w*.45),.57+h*.92),(X(w*.1),.58+h),(X(w*.6),.80)],.035)
+    fill([(X(-w*1.05),.38-tilt),(X(-w*.2),.20-tilt*.3),(X(w*1.15),.10+tilt*1.1),(X(w*1.0),.19+tilt*1.0),(X(-w*.1),.30-tilt*.3),(X(-w*.95),.47-tilt)],lid)
+band(0,'ffd0a4','e8a886'); [bigeye(x,s,'ffffff','1f9be8','8fe8ff','8a2c4a',-.10) for x,s in ((1.28,-1),(2.72,1))]
+for p in ([(.0,-.1),(.95,-.1),(.72,.40),(.40,.98),(.30,.45),(.10,.80)],[(1.25,-.1),(2.12,-.1),(2.02,.35),(1.86,.86),(1.70,.34),(1.45,.22)],[(2.5,-.1),(3.3,-.1),(3.25,.10),(3.02,.36),(2.9,.12)],[(3.42,-.1),(4.1,-.1),(4.1,.9),(3.80,.60),(3.62,1.02),(3.56,.4)]): fill(p,'ff6a94'); path(p,True); col(INK); c.set_line_width(.022); c.stroke()
+for i,(sk,sh,a,b,l) in enumerate((('fff6e4','bfeee0','ff5a7a','ffc0a0','2fb8a4'),('ffeccc','8fd8d0','ff4a6a','ffb08a','14566e'),('fff0d0','8fb4e8','ffb01a','fff0a0','1b2f78'))): band(i+1,sk,sh); [bigeye(x,s,'ffffff',a,b,l,-.13-.03*i,.40) for x,s in ((1.32,-1),(2.68,1))]
+sf.write_to_png(OUT.replace('faces','cut'))

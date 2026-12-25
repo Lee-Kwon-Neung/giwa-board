@@ -5,6 +5,7 @@ const BRUSH=preload("res://fonts/EastSeaDokdo.ttf")
 const INK=Color("1d1222")
 const PAPER=Color("fff3d6")
 const RED=Color("ff4a7a")
+const CUT=preload("res://art/cut.png")
 const CYAN=Color("7ff4ff")
 const GOLD=Color("ffe14a")
 var game
@@ -58,7 +59,7 @@ func title():
 	brush_bar(c+Vector2(-120*u,58*u),c+Vector2(135*u,54*u),12*u,RED)
 	txt(BIG,c+Vector2(4*u,34*u),"기와보드",84,RED)
 	txt(BIG,c+Vector2(0,30*u),"기와보드",84,PAPER,10)
-	txt(BRUSH,c+Vector2(0,-52*u),"네온 밤을 가르는 두 바퀴",34,PAPER,9)
+	txt(BRUSH,c+Vector2(0,-52*u),"번개동을 가르는 두 바퀴",34,PAPER,9)
 	var y=size.y*(.62 if wide else .84)
 	var k=1.+sin(game.t*3.5)*.03
 	brush_bar(Vector2(c.x-105*u*k,y),Vector2(c.x+105*u*k,y),50*u,RED)
@@ -84,6 +85,7 @@ func play():
 			var near=lerpf(far_*.98,far_*(.62+.16*fposmod(sin(i*17.3+seed_)*91.3,1.)),f)
 			var side=d.orthogonal()*far_*.011
 			draw_colored_polygon(PackedVector2Array([c+d*near,c+d*far_+side,c+d*far_-side]),Color(1,1,1,.6*f))
+	cutin()
 	# 도깨비불과 기운
 	brush_bar(Vector2(26*u,34*u),Vector2(170*u,33*u),46*u,Color(INK,.86))
 	flame(Vector2(36*u,38*u),12*u)
@@ -153,6 +155,33 @@ func partner():
 			txt(BIG,Vector2(3*u,4*u),name_+"!",56,CYAN,14)
 			txt(BIG,Vector2.ZERO,name_+"!",56,Color.WHITE,10)
 			draw_set_transform(Vector2.ZERO)
+
+func cutin():
+	var F=game.fight
+	if F.cut<=0.: return
+	var full=1.0 if F.cut_who==0 and F.evo>0. else .55
+	var k=1.-F.cut/full
+	var open_=smoothstep(0.,.14,k)*(1.-smoothstep(.84,1.,k))
+	var small=F.cut_who>0
+	var h=minf(size.x*.25,size.y*(.18 if small else .30))*open_
+	var y=size.y*(.22 if small else (.36 if size.y>size.x else .40))
+	var sl=h*.22
+	var slide=(1.-pow(minf(1.,k*4.),.5))*size.x*(.6 if F.cut_who==0 else -.6)-(k-.5)*30.*u
+	var P=PackedVector2Array([Vector2(-9,y-h*.5+sl),Vector2(size.x+9,y-h*.5-sl),Vector2(size.x+9,y+h*.5-sl),Vector2(-9,y+h*.5+sl)])
+	var B=PackedVector2Array()
+	for q in 4: B.append(P[q]+Vector2(0,(-6. if q<2 else 6.)*u))
+	draw_colored_polygon(B,Color.WHITE)
+	# 그림이 옆으로 미끄러져 들어온다.
+	var hw=maxf(size.x,h*4.)
+	var th=h*1.9 if hw>h*4.2 else h
+	var a=(size.x*.5-hw*.5-slide)
+	var U=PackedVector2Array()
+	for q in P: U.append(Vector2(clampf((q.x-a)/hw,0.,1.),(F.cut_who+clampf(.5+(q.y-y-(sl*(1.-2.*q.x/size.x)))/maxf(1.,maxf(th,hw*.25)),.01,.99))/4.))
+	draw_colored_polygon(P,Color.WHITE,U,CUT)
+	for i in 9:
+		var yy=y-h*.5+h*fposmod(i*.618+k*2.,1.)
+		var x0=fposmod(i*.37-k*5.,1.4)*size.x-size.x*.2
+		draw_line(Vector2(x0,yy),Vector2(x0+size.x*.22,yy-sl*.44),Color(1,1,1,.55),2.*u)
 
 func pops():
 	# 맞은 숫자와 동네 사람 말풍선

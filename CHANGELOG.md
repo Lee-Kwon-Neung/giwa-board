@@ -22,3 +22,11 @@
 - tools/faces.py(표정과 눈동자), tools/fxart.py(효과 그림) 추가. fx.gdshader, wet.gdshader 추가.
 - fight.gd: 몬스터 종류를 물건 다섯 가지로 바꿨다. 움직이는 방식과 세기는 전과 같다. freed()가 원래 물건으로 돌아오는 장면, pose_pal()이 파트너 자세다.
 - cel.gdshader: 18 살아 있는 얼굴, 24와 25 물드는 물건, 둘레 네온(rim), 젖은 바닥.
+
+## 0.4 · TV 애니처럼 (2026-12-25)
+
+- 이유: 소유자가 90년대 TV 애니메이션 같은 그림과 움직임, 강한 음악과 효과음을 요청했다. 표현 방식(가는 선, 셀 채색, 물감 배경, 끊어 그린 박자)만 가져오고 인물, 이름, 음악은 우리 것을 지킨다.
+- cel.gdshader: 배경 물감 얼룩, 동네 불빛 lamp. sky.gdshader: 낮, 노을, 밤을 섞는 하늘. main.gd의 hours()가 5분에 한 바퀴 돌린다.
+- hero.gd: rig 축으로 온몸이 도는 묘기. 자세는 초당 15번, 파트너와 몬스터는 14번, 사람은 12번만 바꾼다.
+- hud.gd cutin(), art/cut.png. fight.gd draw()의 진화 배경.
+- tools/sound.py: 합성 목소리, 새 곡 셋(bgm, boss, evo). sound.gd: voice(), jingle(), 곡 바꾸기, 동네 소리.

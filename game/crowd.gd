@@ -56,6 +56,7 @@ func react(d,n,t0=0.):
 	d.act_t=t0
 
 func cheer():
+	if all.any(func(d): return d.o.visible and d.o.global_position.distance_to(game.rider.pos)<17.): game.audio.voice("cheer",-9.)
 	for d in all:
 		if d.o.visible and d.act=="" and d.o.global_position.distance_to(game.rider.pos)<17. and randf()<.5:
 			react(d,"yes")
@@ -107,10 +108,13 @@ func run(dt):
 		var yaw=atan2(-d.dir.z,d.dir.x) if d.mode=="walk" else d.yaw
 		o.rotation.y=yaw
 		# 먼 사람은 드문드문 움직인다.
-		if far>24. and (tick+i)%3: continue
+		d.hold=d.get("hold",randf()*.08)+dt
+		if d.hold<(1./12. if far<24. else 1./6.): continue
+		var dt2=d.hold
+		d.hold=0.
 		var j
 		if d.act!="":
-			d.act_t+=dt*(3. if far>24. else 1.)
+			d.act_t+=dt2
 			if d.act_t>=Doll.span(d.act): d.act=""
 		var base_clip="sprint" if scared else d.clip
 		j=Doll.clip(base_clip,d.t*(1.25 if d.mode=="walk" and not scared else 1.))

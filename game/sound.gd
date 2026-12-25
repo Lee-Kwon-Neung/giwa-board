@@ -1,17 +1,28 @@
 extends Node
-# 음악과 효과음. 구르는 소리와 바람은 빠르기를 따라간다.
+# 음악, 효과음, 목소리. 구르는 소리와 바람은 빠르기를, 동네 소리는 시간을, 전철은 거리를 따라간다.
 var game
 var on=true
 var begun=false
 var music=AudioStreamPlayer.new()
+var fight_=AudioStreamPlayer.new()     # 먹통대왕 곡
+var fanfare=AudioStreamPlayer.new()    # 진화 곡
+var mouth=[]                           # 목소리: 주인공, 그 밖
+var mood=0.
+var duck=0.
 var loops={}
 var pool=[]
 var clip={}
 var next=0
 
 func _ready():
-	for n in ["jump","land","twice","flip","boost","pad","wisp","rail","no","push","zap","thunder","bam","evolve","ready","roar","hurt"]: clip[n]=load("res://sound/%s.wav"%n)
-	for n in ["roll","grind","wind"]:
+	for n in ["jump","land","twice","flip","boost","pad","wisp","rail","no","push","zap","thunder","bam","evolve","ready","roar","hurt","dash","cure","clap","stage"]: clip[n]=load("res://sound/%s.wav"%n)
+	for n in ["hero_go0","hero_go1","hero_evo","hero_hurt","hero_jump0","hero_jump1","hero_dash","hero_wow","pal1","pal2","pal3","cheer","die_boss"]: clip["v_"+n]=load("res://sound/v_%s.wav"%n)
+	for n in ["box","light","phone","kick","vend"]:
+		for q in ["cry_","die_"]: clip["v_"+q+n]=load("res://sound/v_%s%s.wav"%[q,n])
+	for i in 2:
+		mouth.append(AudioStreamPlayer.new())
+		add_child(mouth[i])
+	for n in ["roll","grind","wind","day","night","train"]:
 		var s=load("res://sound/%s.wav"%n).duplicate()
 		s.loop_mode=AudioStreamWAV.LOOP_FORWARD
 		s.loop_end=int(s.get_length()*s.mix_rate)
@@ -25,6 +36,15 @@ func _ready():
 	music.stream=m
 	music.volume_db=-11.
 	add_child(music)
+	var b=load("res://sound/boss.ogg")
+	b.loop=true
+	fight_.stream=b
+	fight_.volume_db=-80.
+	add_child(fight_)
+	fanfare.stream=load("res://sound/evo.ogg")
+	fanfare.stream.loop=false
+	fanfare.volume_db=-6.
+	add_child(fanfare)
 	for i in 12:
 		pool.append(AudioStreamPlayer.new())
 		add_child(pool[i])
@@ -49,23 +69,56 @@ func hit(n,db=0.,pitch=1.):
 	p.pitch_scale=pitch
 	p.play()
 
+func voice(n,db=0.):
+	if not begun or DisplayServer.get_name()=="headless": return
+	var p=mouth[0 if n.begins_with("hero") else 1]
+	# 몬스터가 나오는 소리는 다른 말을 끊지 않는다.
+	if n.begins_with("cry") and p.playing: return
+	p.stream=clip["v_"+n]
+	p.volume_db=db
+	p.pitch_scale=randf_range(.95,1.06)
+	p.play()
+
+func jingle():
+	duck=4.6
+	if begun and DisplayServer.get_name()!="headless": fanfare.play()
+
 func wisp(n): hit("wisp",-9.,[1.,1.125,1.335,1.5,1.78,2.][n%6])
 
 func hear(what,data):
+	if what=="boost":
+		hit("dash",-4.,randf_range(.96,1.05))
+		voice("hero_dash",-9.)
+	elif what in ["twice","pad"] and randf()<.6: voice("hero_go%d"%(randi()%2),-12.)
 	match what:
-		"jump": hit("jump",-8.,randf_range(.95,1.08))
+		"jump":
+			hit("jump",-8.,randf_range(.95,1.08))
+			if randf()<.45: voice("hero_jump%d"%(randi()%2),-13.)
 		"land": hit("land",-14.+data*9.,1.2-data*.3)
-		"twice","flip","boost","pad","rail": hit(what,{"twice":-8.,"flip":-10.,"boost":-6.,"pad":-5.,"rail":-9.}[what],randf_range(.96,1.05))
+		"twice","flip","boost","pad","rail": hit(what,{"twice":-8.,"flip":-10.,"boost":-9.,"pad":-5.,"rail":-9.}[what],randf_range(.96,1.05))
+		"trick": pass
 		"empty": hit("no",-12.)
 		"push": hit("push",-13.,randf_range(.9,1.12))
-		"hurt": hit("hurt",-6.)
+		"hurt":
+			hit("hurt",-9.)
+			hit("bam",-9.,.8)
+			voice("hero_hurt",-6.)
 
 func run(dt):
 	var r=game.rider
 	var sp=r.v.length()
-	var want={"roll":clampf(sp/16.,0.,1.)*.55 if r.state=="ground" else 0.,"grind":.34 if r.state=="rail" else 0.,"wind":clampf((sp-10.)/16.,0.,1.)*.7}
+	var want={"roll":clampf(sp/16.,0.,1.)*.55 if r.state=="ground" else 0.,"grind":.34 if r.state=="rail" else 0.,"wind":clampf((sp-10.)/16.,0.,1.)*.7,"day":.13*(game.when.x+.6*game.when.y),"night":.20*game.when.z,"train":.5*clampf(1.-Vector3(game.town.train.position.x,7.75,49).distance_to(r.pos)/52.,0.,1.) if game.town.train.visible else 0.}
 	for k in loops:
 		var a=loops[k]
 		a[1]=lerpf(a[1],want[k] if game.mode=="play" else 0.,1.-exp(-dt*14.))
 		a[0].volume_db=linear_to_db(maxf(a[1],.0001))
-		a[0].pitch_scale=clampf(.7+sp*.032,.7,1.7)
+		a[0].pitch_scale=clampf(.7+sp*.032,.7,1.7) if k in ["roll","grind","wind"] else 1.
+	# 대왕이 나오면 곡이 바뀌고, 진화할 때는 잠깐 비켜 준다.
+	duck=maxf(0.,duck-dt)
+	mood=move_toward(mood,1. if game.fight.boss!=null else 0.,dt*1.4)
+	if begun and DisplayServer.get_name()!="headless":
+		if mood>0. and not fight_.playing: fight_.play()
+		elif mood<=0. and fight_.playing: fight_.stop()
+	var low=1.-.88*clampf(duck,0.,1.)
+	music.volume_db=linear_to_db(maxf(.0001,.30*(1.-mood)*low))
+	fight_.volume_db=linear_to_db(maxf(.0001,.34*mood*low))

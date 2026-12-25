@@ -33,7 +33,8 @@ func part(f,parent):
 	return m
 
 func _ready():
-	add_child(board)
+	add_child(rig)
+	rig.add_child(board)
 	part(func(k):
 		k.begin()
 		var pt=func(u,w,y):
@@ -56,7 +57,7 @@ func _ready():
 		k.ink=0.
 		for i in 9: k.ball(Vector3(sin(i*2.)*.1,.05,.35+i*.2),.2-.019*i,["7ff4ff","ffffff","5fa8ff"][i%3],9,7,5),board)
 	flame.visible=false
-	add_child(doll)
+	rig.add_child(doll)
 	doll.dress(LOOK,true,false)
 	# 허리에 단 끈 두 줄
 	for q in [[Vector3(-.12,.05,.09),.022,7,"ffe14a",.075],[Vector3(-.12,.05,-.09),.022,7,"ffe14a",.075]]:
@@ -105,6 +106,7 @@ func pose(dt,r):
 	if r.boost>0.: goal=.44
 	if r.slide>.3: goal=.46
 	if push>=0.: goal=.14+.12*sin(push*TAU)
+	if r.spin>0.: goal=.40*sin((1.-r.spin)*PI)
 	low=lerpf(low,goal,1.-exp(-dt*15.))
 	var bump=sin(t*27.)*.007*fast*float(r.state=="ground")
 	# 보드
@@ -125,12 +127,29 @@ func pose(dt,r):
 				yaw=-TAU*e
 				body_yaw=-TAU*e
 		lift=sin(s*PI)*.26
+	# 네 가지 묘기: 0 보드 돌리기 1 두 바퀴 팽이 2 뒤로 공중제비 3 옆으로 구르며 돌기
+	var kind=r.spins%4 if r.spin>0. else -1
+	var ez=s*s*(3.-2.*s)
+	var T=Basis.IDENTITY
+	if kind==2: T=Basis(Vector3.RIGHT,TAU*ez)
+	elif kind==3: T=Basis(Vector3.UP,-TAU*ez)*Basis(Vector3.BACK,sin(ez*PI)*.95)
+	elif kind==1: T=Basis(Vector3.BACK,sin(ez*PI)*.35)
+	var mid=Vector3(0,.72,0)
+	rig.transform=Transform3D(T,mid-T*mid+Vector3(0,.25*sin(s*PI)*float(kind>=2),0))
+	if kind==2:
+		roll=0.
+		yaw=0.
+		lift=0.
+	elif kind==3:
+		yaw=0.
+		body_yaw=0.
+		lift=0.
 	turn=lerpf(turn,r.slide*1.25*(1. if r.lean>=0. else -1.)+(PI*.5 if rail and r.line.kind not in ["전깃줄","네온 노선"] else 0.),1.-exp(-dt*14.))
 	pitch=lerpf(pitch,(clampf(r.v.y*.05,-.45,.7) if air else (-.0 if push<0. else 0.))+(.2 if r.boost>0. and not air else 0.),1.-exp(-dt*12.))
 	board.rotation=Vector3(pitch,yaw+turn,roll+tip*.5*float(not air))
-	board.position=Vector3(0,lift*.3+absf(pitch)*.16,0)
+	board.position=Vector3(0,lift*.55+absf(pitch)*.16,0)
 	wheels.rotation.x=0.
-	tip=lerpf(tip,-r.lean*.62,1.-exp(-dt*10.))
+	tip=lerpf(tip,-r.lean*.80,1.-exp(-dt*11.))
 	facing=lerpf(facing,1. if push>=0. else (.8 if r.boost>0. else (.55 if air else .3+.25*fast)),1.-exp(-dt*9.))
 	var fy=facing*PI*.42+turn*.55+body_yaw
 	var B=Basis(Vector3.UP,fy)
@@ -164,7 +183,10 @@ func pose(dt,r):
 		elif r.slide>.3: g=(cr*z*.44+Vector3(0,.22,0)) if i==0 else (-fr*.05+cr*z*.3+Vector3(0,-.42,0))
 		elif wall: g=(cr*z*.4+Vector3(0,.2,0)) if i==0 else (cr*z*.32+Vector3(0,-.34,0))
 		elif air:
-			if r.spin>0.: g=(cr*z*.3+Vector3(0,.42,0)) if i==0 else Vector3(.1,-.5,.12)
+			if kind==0: g=cr*z*.42+Vector3(0,.30,0)                                         # 활짝
+			elif kind==1: g=fr*.22+cr*z*(-.05)+Vector3(0,-.10,0)                            # 몸에 붙이고 팽이
+			elif kind==2: g=fr*.30+cr*z*.10+Vector3(0,-.42,0)                               # 두 손으로 보드 잡기
+			elif kind==3: g=(cr*z*.40+Vector3(0,.34,0)) if i==0 else (cr*z*.12+Vector3(0,-.48,0)) # 한 손은 하늘, 한 손은 보드
 			elif r.v.y>0.: g=cr*z*.36+Vector3(0,.34,0)+fr*.1
 			else: g=cr*z*.48+Vector3(0,.16+.05*sin(t*16.+i*2.),0)
 		elif fast>.55: g=-fr*(.16+.1*fast)+cr*z*.32+Vector3(0,-.12+.03*sin(t*13.+i*2.),0)
@@ -174,6 +196,11 @@ func pose(dt,r):
 		var e=knee(u,u+hands[i],L.arm,L.fore,-fr*.7+Vector3(0,-.6,0)+cr*z*.35)
 		j[[J.LL,J.LR][i]]=e[0]
 		j[[J.WL,J.WR][i]]=e[1]
+	# 오래 서 있으면 저절로 논다.
+	rest_t=rest_t+dt if sp<.4 and r.state=="ground" and not front else 0.
+	if rest_t>4. and act=="":
+		play(["yes","dance","phone","arms"][randi()%4])
+		rest_t=-2.
 	# 사람 동작을 상체에 섞기
 	if act!="":
 		act_t+=dt
@@ -246,6 +273,8 @@ func pose(dt,r):
 	flame.scale=Vector3(1.,1.,1.4+sin(t*47.)*.35) if r.boost>0. else Vector3.ONE*.7
 	hip_at=doll.global_transform*Transform3D(Basis(doll.sk.get_bone_pose_rotation(0)),hp)
 var front=false
+var rig=Node3D.new()   # 보드와 몸을 함께 돌리는 축
+var rest_t=0.
 var glad=0.
 var high=0.
 var high_side=1.

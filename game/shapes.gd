@@ -6,6 +6,7 @@ static var raw=PackedByteArray()
 static var rigs={}
 static var bind=[]
 static var FACES
+static var INK      # 인물 선: 배경 선보다 또렷하다
 var p=PackedVector3Array()
 var n=PackedVector3Array()
 var uv=PackedVector2Array()
@@ -24,6 +25,8 @@ static func open():
 	lib=h.parts
 	rigs=h.rigs
 	for j in h.bind: bind.append(Vector3(j[0],j[1],j[2]))
+	Kit.mats()
+	INK=Kit.INK.duplicate()
 	FACES=load("res://art/faces.png")
 
 # 부품 하나를 더한다. face가 0 이상이면 얼굴 칸 번호, front는 얼굴이 보는 쪽.
@@ -83,7 +86,7 @@ func mesh():
 		a[Mesh.ARRAY_WEIGHTS]=wt
 		a[Mesh.ARRAY_INDEX]=ix
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
-		out.surface_set_material(s,Kit.CEL if s==0 else Kit.INK)
+		out.surface_set_material(s,Kit.CEL if s==0 else INK)
 	return out
 
 # rests: 뼈마다 구울 때의 자리(Transform3D). shared를 주면 이미 만든 그물을 다시 쓴다.
@@ -96,7 +99,7 @@ func puppet(rests,own=true,shared=null):
 	m.mesh=shared if shared!=null else mesh()
 	m.custom_aabb=AABB(Vector3(-2.5,-1,-2.5),Vector3(5,5,5))
 	if own:
-		for i in 2: m.set_surface_override_material(i,(Kit.CEL if i==0 else Kit.INK).duplicate())
+		for i in 2: m.set_surface_override_material(i,(Kit.CEL if i==0 else INK).duplicate())
 		m.get_surface_override_material(0).set_shader_parameter("faces",FACES)
 	sk.add_child(m)
 	m.skeleton=NodePath("..")

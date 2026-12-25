@@ -8,9 +8,9 @@ const SKY_="8cc4ee"
 const LEMON="f8d068"
 const MINT="98dcb8"
 const LILAC="c0a8f4"
-const STONE="9aa2b8"
-const ROAD="566a92"
-const WALK="c0b0b4"
+const STONE="a8a79c"
+const ROAD="7c8290"
+const WALK="cfc2ae"
 const NEON="7ff4ff"
 var rails=[]      # 탈 수 있는 선 {pts, kind, box, run}
 var pads=[]       # 환풍구 [자리, 솟는 빠르기]
@@ -25,6 +25,7 @@ var thin=Kit.new()   # 전선처럼 가는 것: 그림자를 만들지 않는다
 var glowing=[]       # 바닥 불빛 [자리, 반지름, 색, 세기]
 var train
 var puddles
+var pool_mat
 var r_=RandomNumberGenerator.new()
 
 func start(): k=Kit.new()
@@ -122,7 +123,7 @@ func rooftop(w,d,h,seed_,s="3fae86"):
 	k.quad(q3(-w*.5,h+.04,d*.5),q3(w*.5,h+.04,d*.5),q3(w*.5,h+.04,-d*.5),q3(-w*.5,h+.04,-d*.5),k.c(s,20))
 	k.ink=1.
 	k.roofing=false
-	for q in [[0,d*.5-.1,w,.2],[0,-d*.5+.1,w,.2],[w*.5-.1,0,.2,d],[-w*.5+.1,0,.2,d]]: k.box(q3(q[0],h-.02,q[1]),q3(q[2],.55,q[3]),"efe9f2",0)
+	for q in [[0,d*.5-.1,w,.2],[0,-d*.5+.1,w,.2],[w*.5-.1,0,.2,d],[-w*.5+.1,0,.2,d]]: k.box(q3(q[0],h-.02,q[1]),q3(q[2],.55,q[3]),"f2ecdc",0)
 	for z in [d*.5-.1,-d*.5+.1]: rail([q3(-w*.5,h+.56,z),q3(w*.5,h+.56,z)],"옥상 난간")
 	for x in [w*.5-.1,-w*.5+.1]: rail([q3(x,h+.56,-d*.5),q3(x,h+.56,d*.5)],"옥상 난간")
 	r_.seed=seed_*77+5
@@ -153,11 +154,11 @@ func villa(xf,w,d,floors,s=CREAM,kind=16,seed_=0):
 	var ex=(-.25 if seed_%2 else .25)*w
 	k.box(q3(ex,0,d*.5),q3(1.7,2.45,.16),"3a3650",0)
 	k.box(q3(ex,.05,d*.5+.06),q3(1.3,2.15,.14),"ffe6a6",7)
-	k.box(q3(ex,2.5,d*.5+.45),q3(2.2,.14,1.),"efe9f2",0)
+	k.box(q3(ex,2.5,d*.5+.45),q3(2.2,.14,1.),"f2ecdc",0)
 	lamp(q3(ex,.03,d*.5+1.1),2.,"ffcf7a",.45)
 	# 가스관과 층 띠
 	k.tube(q3(w*.5-.25,0,d*.5+.07),q3(w*.5-.25,h-.6,d*.5+.07),.045,.045,"ffd23f",0,5,false)
-	for i in range(1,floors): k.box(q3(0,i*2.9-.1,d*.5+.03),q3(w,.13,.1),"efe9f2",0)
+	for i in range(1,floors): k.box(q3(0,i*2.9-.1,d*.5+.03),q3(w,.13,.1),"f2ecdc",0)
 	k.hard=true
 	k.at=keep
 
@@ -234,11 +235,11 @@ func fence(a,b,h=1.5,s="c9c3d6"):
 	var v=func(q,r,y): return q+o*r+y
 	k.hexa([v.call(a,.14,dn),v.call(b,.14,dn),v.call(b,-.14,dn),v.call(a,-.14,dn),v.call(a,.14,up),v.call(b,.14,up),v.call(b,-.14,up),v.call(a,-.14,up)],s,2 if s==BRICK else 12)
 	var t=up+Vector3(0,.12,0)
-	k.hexa([v.call(a,.22,up),v.call(b,.22,up),v.call(b,-.22,up),v.call(a,-.22,up),v.call(a,.22,t),v.call(b,.22,t),v.call(b,-.22,t),v.call(a,-.22,t)],"efe9f2",0)
+	k.hexa([v.call(a,.22,up),v.call(b,.22,up),v.call(b,-.22,up),v.call(a,-.22,up),v.call(a,.22,t),v.call(b,.22,t),v.call(b,-.22,t),v.call(a,-.22,t)],"f2ecdc",0)
 	rail([a+t,b+t],"담장")
 
 # 둥근 비탈. a에서 b로 갈 때 오른쪽을 본다.
-func bank(a,b,r=2.6,s="a7a4c4",kind=12):
+func bank(a,b,r=2.6,s="b4b2a6",kind=12):
 	var d=(b-a).normalized()
 	var f=d.cross(Vector3.UP).normalized()
 	var l=a.distance_to(b)
@@ -478,7 +479,7 @@ func plaza():
 		if w>.64:
 			var t=((w-.64)/.36)*a
 			return q3(x,-r*cos(t),44.6+(r*sin(a)-r*sin(t)))
-		return q3(x,-r,lerpf(53.4-r*sin(a),44.6+r*sin(a),(w-.36)/.28)),23,22,"9fa8d8",12,func(u,w): return Vector2(u*92,w*11))
+		return q3(x,-r,lerpf(53.4-r*sin(a),44.6+r*sin(a),(w-.36)/.28)),23,22,"b4bab8",12,func(u,w): return Vector2(u*92,w*11))
 	k.done()
 	k.hard=false
 	for x in [-30,-10,10,30]:
@@ -487,13 +488,13 @@ func plaza():
 	k.hard=true
 	for z in [44.6,53.4]:
 		for s in [[-46,-4],[4,46]]: rail([q3(s[0],.06,z),q3(s[1],.06,z)],"스케이트장 턱")
-	k.hexa([q3(-4,-.35,53.8),q3(4,-.35,53.8),q3(4,-.35,44.2),q3(-4,-.35,44.2),q3(-4,.03,53.8),q3(4,.03,53.8),q3(4,.03,44.2),q3(-4,.03,44.2)],"8a86b0",12)
+	k.hexa([q3(-4,-.35,53.8),q3(4,-.35,53.8),q3(4,-.35,44.2),q3(-4,-.35,44.2),q3(-4,.03,53.8),q3(4,.03,53.8),q3(4,.03,44.2),q3(-4,.03,44.2)],"9c9fa2",12)
 	for x in [-3.9,3.9]: handrail([q3(x,0,54),q3(x,0,44)],.8,"7ff4ff")
 	bank(q3(-46,0,44.6),q3(-46,0,10),3.)
 	bank(q3(46,0,10),q3(46,0,44.6),3.)
-	k.box(q3(-46.5,-3,38),Vector3(1.,9.,64),"8f8ab8",12)
-	k.box(q3(46.5,-3,38),Vector3(1.,9.,64),"8f8ab8",12)
-	k.box(q3(0,-3,70.6),Vector3(94,8.4,1.),"8f8ab8",12)
+	k.box(q3(-46.5,-3,38),Vector3(1.,9.,64),"a5a7a2",12)
+	k.box(q3(46.5,-3,38),Vector3(1.,9.,64),"a5a7a2",12)
+	k.box(q3(0,-3,70.6),Vector3(94,8.4,1.),"a5a7a2",12)
 	rail([q3(-46,5.45,70.6),q3(46,5.45,70.6)],"담장")
 	rail([q3(-46.5,6.05,70),q3(-46.5,6.05,6)],"담장")
 	rail([q3(46.5,6.05,70),q3(46.5,6.05,6)],"담장")
@@ -516,13 +517,13 @@ func plaza():
 	finish()
 	start()
 	# 다리 위를 지나는 고가 전철
-	k.box(q3(0,7.2,49),q3(104,.5,5.4),"8f8ab8",12,["5a5672",12])
+	k.box(q3(0,7.2,49),q3(104,.5,5.4),"a5a7a2",12,["5a5672",12])
 	for z in [46.35,51.65]:
-		k.box(q3(0,7.7,z),q3(104,.75,.2),"c8c4e0",12)
+		k.box(q3(0,7.7,z),q3(104,.75,.2),"d2d0c4",12)
 		rail([q3(-46,8.5,z),q3(46,8.5,z)],"고가 난간")
 	for x in [-34,-12,12,34]:
-		k.box(q3(x,-2.8,49),q3(1.5,10,1.8),"a29ec4",12)
-		k.box(q3(x,6.2,49),q3(2.,1.1,5.2),"a29ec4",12)
+		k.box(q3(x,-2.8,49),q3(1.5,10,1.8),"b0b0aa",12)
+		k.box(q3(x,6.2,49),q3(2.,1.1,5.2),"b0b0aa",12)
 	k.hard=false
 	for z in [48.2,49.8]: k.box(q3(0,7.72,z),q3(104,.12,.12),"c8c8d8",0)
 	k.sign_("station",q3(-20,8.9,51.9),6.4,1.6,.2)
@@ -534,13 +535,13 @@ func plaza():
 	k.ink=1.
 	k.hard=true
 	# 육교
-	k.box(q3(0,4.9,14),q3(28,.4,3.2),"8a86b0",12,["b9b2c6",13])
+	k.box(q3(0,4.9,14),q3(28,.4,3.2),"9c9fa2",12,["b9b2c6",13])
 	for z in [12.45,15.55]: handrail([q3(-14,5.3,z),q3(14,5.3,z)],.9,"7ff4ff")
 	for s in [-1,1]:
 		stairs(s*14.-1.6,s*14.+1.6,Vector2(25.5,0),Vector2(15.6,5.3))
-		k.box(q3(s*14.,4.9,14.),q3(3.2,.4,3.2),"8a86b0",12,["b9b2c6",13])
+		k.box(q3(s*14.,4.9,14.),q3(3.2,.4,3.2),"9c9fa2",12,["b9b2c6",13])
 		for x in [-1.55,1.55]: handrail([q3(s*14.+x,0,25.5),q3(s*14.+x,5.3,15.6)],.9,"7ff4ff")
-		k.box(q3(s*9.4,0,14),q3(.7,4.9,.7),"a29ec4",12)
+		k.box(q3(s*9.4,0,14),q3(.7,4.9,.7),"b0b0aa",12)
 	soft(func():
 		k.sign_("banner",q3(0,5.75,15.75),11.,1.15,.06)
 		k.at=turn(PI,q3(0,5.75,12.25))
@@ -552,7 +553,7 @@ func plaza():
 	kicker(-30,17,-PI*.5)
 	for q in [[-17,31,0.,5.4],[9.6,27.5,PI*.5,5.],[24,41,0.,5.4]]:
 		k.at=turn(q[2],q3(q[0],0,q[1]))
-		k.box(q3(0,0,0),Vector3(q[3],.5,.8),"c8c4e0",12)
+		k.box(q3(0,0,0),Vector3(q[3],.5,.8),"d2d0c4",12)
 		soft(func(): k.box(q3(0,.4,0),Vector3(q[3]+.04,.1,.84),"ff5fa8",0))
 		for z in [-.38,.38]: rail([q3(-q[3]*.5,.54,z),q3(q[3]*.5,.54,z)],"긴 의자")
 		k.at=Transform3D.IDENTITY
@@ -779,7 +780,7 @@ func upper():
 	bank(q3(-10,12,-79.8),q3(-46,12,-79.8),2.6)
 	for i in 5: tree(q3(-3+i*9.6,12,-77),5.4,["43b878","ff9ac8","5fc86a"][i%3],i*3)
 	for q in [[12,-48,0.],[-10,-48,0.],[14,-74,0.],[-13,-66,0.]]: street(q3(q[0],12,q[1]),q[2],"e8d0ff")
-	for q in [[q3(0,8,-80.3),Vector3(94,8.,1.)],[q3(46.6,8,-60),Vector3(1.,8.,41)],[q3(-46.6,8,-60),Vector3(1.,8.,41)],[q3(-46.5,-3,-17),Vector3(1.,16.,56)],[q3(46.8,-3,-17),Vector3(1.,16.,56)]]: k.box(q[0],q[1],"8f8ab8",12)
+	for q in [[q3(0,8,-80.3),Vector3(94,8.,1.)],[q3(46.6,8,-60),Vector3(1.,8.,41)],[q3(-46.6,8,-60),Vector3(1.,8.,41)],[q3(-46.5,-3,-17),Vector3(1.,16.,56)],[q3(46.8,-3,-17),Vector3(1.,16.,56)]]: k.box(q[0],q[1],"a5a7a2",12)
 	finish()
 	for i in 5: wisps.append(q3(-31+i*2.4,20.,-71))
 	stands+=[[q3(-16.6,12,-50.1),PI*.5,"idle",6],[q3(-15.2,12,-50.1),PI*.5,"talk",1],[q3(-23,12,-50.6),PI*.5,"arms",7],[q3(-28.6,12,-50.3),PI*.5,"yes",4]]
@@ -800,14 +801,14 @@ func far():
 	# 아파트와 먼 도시 불빛
 	start()
 	k.hard=false
-	ground(-260,260,71,260,-4,"3a3a66",4)
-	ground(-260,-47,-240,71,-4,"3a3a66",4)
-	ground(47,260,-240,71,-4,"3a3a66",4)
-	ground(-47,47,-240,-81,-4,"3a3a66",4)
+	ground(-260,260,71,260,-4,"7f9268",4)
+	ground(-260,-47,-240,71,-4,"7f9268",4)
+	ground(47,260,-240,71,-4,"7f9268",4)
+	ground(-47,47,-240,-81,-4,"7f9268",4)
 	for i in 9:
 		var x=-74+i*18.5
 		var h=30.+i*5%4*5
-		k.box(q3(x,-4,-104-absf(i-4)*3),Vector3(13,h,9),["7a70b8","6a7cc0","8a6cb0"][i%3],22)
+		k.box(q3(x,-4,-104-absf(i-4)*3),Vector3(13,h,9),["e6dccb","d6e0e4","eed8c4"][i%3],22)
 		k.box(q3(x,h-4.2,-104-absf(i-4)*3+4.6),Vector3(13.2,.3,.2),["ff5fa8","7ff4ff","ffe14a"][i%3],9)
 	for i in 46:
 		var a=i*2.399
@@ -815,10 +816,10 @@ func far():
 		var q=q3(cos(a)*d,-4,sin(a)*d*1.05-6)
 		if absf(q.x)<62 and q.z<62 and q.z>-100: q.x=signf(q.x+.1)*(66+i%9*3)
 		var h=8.+i*17%34
-		k.box(q,Vector3(9+i%4*3,h,9+i%3*3),["5a5a90","4a5086","6a5a98","50608f"][i%4],22)
+		k.box(q,Vector3(9+i%4*3,h,9+i%3*3),["b8bcc4","a8b4c0","c8bcb4","b0b8b0"][i%4],22)
 		if i%4==0: k.box(q+Vector3(0,h,0),Vector3(.3,4,.3),"ff4a6a",9)
 	# 언덕 위 전망탑
-	k.ball(q3(-88,-10,-120),q3(50,34,34),"33406a",0,12,8,.07,2)
+	k.ball(q3(-88,-10,-120),q3(50,34,34),"6f9a72",0,12,8,.07,2)
 	k.tube(q3(-88,20,-120),q3(-88,46,-120),1.4,1.,"c8c8e0",0,8)
 	k.tube(q3(-88,46,-120),q3(-88,51,-120),4.6,5.2,"8fa0d8",22,14)
 	k.tube(q3(-88,51,-120),q3(-88,70,-120),.7,.1,"ff5fa8",9,6)
@@ -845,6 +846,7 @@ func pools():
 	m.vertex_color_use_as_albedo=true
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED
 	st.set_material(m)
+	pool_mat=m
 	var o=MeshInstance3D.new()
 	o.mesh=st.commit()
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
