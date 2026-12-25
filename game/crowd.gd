@@ -72,11 +72,15 @@ func thank(o):
 			d=q
 			best=i
 	if best<0: return
-	friends[best]=true
-	all[best].hello=30.
+	befriend(best)
 	react(all[best],"yes")
 	say(all[best],THANK,"b8f0a0")
-	if friends.size() in [1,5,10,20,all.size()]: game.tell("친구가 된 이웃 %d명!"%friends.size())
+	if friends.size() in [5,10,20,all.size()]: game.tell("친구가 된 이웃 %d명!"%friends.size())
+
+func befriend(i):
+	if friends.has(i): return
+	friends[i]=true
+	all[i].hello=30.
 	if DisplayServer.get_name()=="headless": return
 	var f=FileAccess.open("user://friends.json",FileAccess.WRITE)
 	if f!=null: f.store_string(JSON.stringify(friends.keys()))
@@ -111,7 +115,8 @@ func run(dt):
 			d.dir=d.dir.lerp((b-a).normalized(),1.-exp(-dt*6.)).normalized()
 			d.pos=base
 		var far=base.distance_to(eye)
-		var show=far<44. and ((base-eye).dot(fwd)>-3. or far<6.)
+		# 물든 구역의 이웃은 숨어 있다가 색이 돌아오면 나온다.
+		var show=far<44. and not game.story.stained(base) and ((base-eye).dot(fwd)>-3. or far<6.)
 		d.o.visible=show
 		if not show: continue
 		d.o.body.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if far<16. else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

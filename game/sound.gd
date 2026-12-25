@@ -110,12 +110,12 @@ func run(dt):
 	var want={"rain":.42*game.rainy,"roll":clampf(sp/16.,0.,1.)*.55 if r.state=="ground" else 0.,"grind":.34 if r.state=="rail" else 0.,"wind":clampf((sp-10.)/16.,0.,1.)*.7,"day":.13*(game.when.x+.6*game.when.y),"night":.20*game.when.z,"train":.5*clampf(1.-Vector3(game.town.train.position.x,7.75,49).distance_to(r.pos)/52.,0.,1.) if game.town.train.visible else 0.}
 	for k in loops:
 		var a=loops[k]
-		a[1]=lerpf(a[1],want[k] if game.mode=="play" else 0.,1.-exp(-dt*14.))
+		a[1]=lerpf(a[1],want[k] if game.mode=="play" and game.menu.open=="" else 0.,1.-exp(-dt*14.))
 		a[0].volume_db=linear_to_db(maxf(a[1],.0001))
 		a[0].pitch_scale=clampf(.7+sp*.032,.7,1.7) if k in ["roll","grind","wind"] else 1.
 	# 대왕이 나오면 곡이 바뀌고, 진화할 때는 잠깐 비켜 준다.
 	duck=maxf(0.,duck-dt)
-	mood=move_toward(mood,1. if game.fight.boss!=null else 0.,dt*1.4)
+	mood=move_toward(mood,1. if game.fight.boss!=null or game.fight.chief!=null else 0.,dt*1.4)
 	if begun and DisplayServer.get_name()!="headless":
 		if mood>0. and not fight_.playing: fight_.play()
 		elif mood<=0. and fight_.playing: fight_.stop()

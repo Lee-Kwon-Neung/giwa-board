@@ -7,7 +7,7 @@ const WAIT=[0.,1.15,.8,.62]
 const HURT=[0.,1.,2.,3.]
 const LAST=[0.,0.,45.,32.]
 # 검은 신호에 물든 동네 물건들. way는 움직이는 방식: hop 콩콩 fly 날기 rush 돌진 king 대왕
-const HP={"box":3.,"light":3.,"phone":2.,"kick":6.,"vend":8.,"boss":70.}
+const HP={"box":3.,"light":3.,"phone":2.,"kick":6.,"vend":8.,"boss":90.}
 const NAME={"box":"덥석상자","light":"깜빡눈","phone":"따르릉새","kick":"쌩쌩이","vend":"꿀꺽통","boss":"먹통대왕"}
 const WAY={"box":"hop","light":"hop","phone":"fly","kick":"rush","vend":"hop","boss":"king"}
 const GAIN={"box":14.,"light":14.,"phone":12.,"kick":24.,"vend":28.,"boss":100.}
@@ -68,6 +68,14 @@ var pal_hop=0.
 var cut=0.          # 컷인 남은 시간
 var cut_who=0
 var t=0.
+var chief: Variant=null      # 구역 대장
+var parry_t=0.
+var danger=0.       # 지금 누르면 딱 피한다
+var tell_t=0.
+const WEAK={"box":["stomp",2.2,.8,"밟기"],"light":["ram",2.2,.6,"박치기"],"phone":["pal",1.6,1.,"번개"],"kick":["wall",4.,.4,"벽으로"],"vend":["stomp",2.6,.4,"밟기"]}
+const KIN=[["","",""],["","번개깨비 바람","번개깨비 바위"],["","천둥깨비 폭풍","천둥깨비 태산"]]
+func title(): return NAMES[stage] if stage<2 or game.story.kin==0 else KIN[stage-1][game.story.kin]
+func heavy(f): return f.k=="boss" or f.get("cap",false)
 
 func setup(g):
 	game=g
@@ -83,7 +91,8 @@ func setup(g):
 			add_child(b)
 			b.build(q[0])
 			b.visible=false
-			foes.append({"o":b,"k":q[0],"on":false,"p":Vector3.ZERO,"v":Vector3.ZERO,"hp":0.,"t":0.,"yaw":0.,"dead":0.,"free":0.,"phase":0,"hit":0.,"act":0.,"cool":0.,"size":1.,"y":0.,"ramt":0.})
+			foes.append({"o":b,"k":q[0],"on":false,"p":Vector3.ZERO,"v":Vector3.ZERO,"hp":0.,"t":0.,"yaw":0.,"dead":0.,"free":0.,"phase":0,"hit":0.,"act":0.,"cool":0.,"size":1.,"y":0.,"ramt":0.,"max":1.,"cap":false,"open":0.})
+			crown(foes[-1])
 	zap.mesh=ImmediateMesh.new()
 	zap.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var m=StandardMaterial3D.new()
@@ -96,8 +105,142 @@ func setup(g):
 	add_child(zap)
 	pal_at=g.rider.pos+Vector3(-1.4,.8,0)
 
+func crown(f):
+	# 대장이 쓰는 먹빛 왕관
+	if f.k=="boss": return
+	var k=Beast.Kit.new()
+	k.hard=false
+	k.tube(Vector3(0,0,0),Vector3(0,.16,0),.30,.33,"ffd23f",0,10)
+	for i in 5:
+		var a=TAU*i/5.
+		var o=Vector3(cos(a),0,sin(a))*.29
+		k.tube(o+Vector3(0,.12,0),o*1.15+Vector3(0,.44,0),.10,.01,"ffd23f",0,6)
+		k.ball(o*1.17+Vector3(0,.46,0),.055,"ff5a8a",0,6,5)
+	var m=k.node()
+	m.position=Vector3(0,{"box":1.25,"light":2.1,"phone":.62,"kick":1.75,"vend":2.25}[f.k],0)
+	m.visible=false
+	f.o.add_child(m)
+	f.crown=m
+
+func captain_up(k,p):
+	for f in foes:
+		if f.k==k and f.on and f.dead<=0.:
+			f.on=false
+			f.o.visible=false
+	var f=wake(k,p)
+	if f==null: return null
+	chief=f
+	f.cap=true
+	f.size=1.9 if k!="phone" else 2.5
+	f.max={"vend":48.,"kick":46.,"phone":40.}[k]*game.story.hard()
+	f.hp=f.max
+	f.crown.visible=true
+	f.n=0
+	f.open=0.
+	f.cool=2.5
+	f.dir=Vector3.FORWARD
+	game.shout("대장 등장!","ff5a7a",1.8)
+	game.audio.hit("roar",-3.)
+	game.shake=1.
+	return f
+
+# 어떻게 때렸는지에 따라 잘 듣고 안 듣는다.
+func force(f,n,how):
+	var S=game.story
+	if how=="pal": n*=S.pal_power()
+	elif how=="ram": n*=S.BOARDS[S.board].ram
+	if how in ["fin","card","clash"]: return n*(.8 if f.get("cap",false) else 1.)
+	if how=="parry": return n
+	if f.get("cap",false):
+		if f.open>0. or f.k=="phone" and how=="stomp": return n*(1.8 if how=="stomp" else 1.2)
+		if tell_t<=0.:
+			tell_t=1.1
+			game.pop(center(f)+Vector3(0,wide(f)*.8,0),"팅!","c8d0e8",1.3)
+			game.audio.hit("clap",-12.,1.9)
+		return n*.22
+	if not WEAK.has(f.k): return n
+	var w=WEAK[f.k]
+	if how==w[0]:
+		game.pop(center(f)+Vector3(0,wide(f)+.7,0),"약점!","ffe14a",1.5)
+		return n*w[1]
+	return n*w[2] if how=="pal" else n
+
+func blast(o,r_,n,col,lift=false):
+	rings.append([o+Vector3(0,.15,0),Vector3.UP,0.,.4,r_*1.15,col,.3])
+	game.burst(o+Vector3(0,.4,0),r_*.5,Color(col))
+	for f in foes:
+		if f.on and f.dead<=0. and f.t>.5 and center(f).distance_to(o)<r_+wide(f):
+			strike(f,n,(f.p-o)*Vector3(1,0,1),false,"card")
+			if lift and f.dead<=0. and not heavy(f): f.fly=.6
+
+func zap_at(o,f,n):
+	bolts.append([jag(o,center(f),.5),0.,.2,.14,"7ff4ff"])
+	game.audio.hit("zap",-12.,randf_range(1.,1.2))
+	strike(f,n,(f.p-o)*Vector3(1,0,1),false,"card")
+
+# 딱 맞춰 피하기: 맞기 직전인지 살핀다.
+func threat() -> Variant:
+	var R=game.rider
+	var e=game.story.eye()
+	var o=R.pos+Vector3(0,.7,0)
+	for f in foes:
+		if not f.on or f.dead>0. or f.t<.6: continue
+		var c=center(f)
+		var rush=WAY[f.k]=="rush" and f.act>0. and f.act<1.6 and f.get("go",false) or WAY[f.k]=="fly" and f.act>0.
+		var to=o-c
+		if rush and to.length()<(2.6+f.v.length()*.16)*e+wide(f) and f.v.dot(to)>0.: return [f,c]
+	for s in shots:
+		if s[0].distance_to(o)<3.4*e and s[1].dot(o-s[0])>0.: return [null,s[0]]
+	for r in rings:
+		if r.size()>7:
+			var gap=Vector2(o.x-r[0].x,o.z-r[0].z).length()-r[4]*r[2]/r[3]
+			if gap>-.4 and gap<3.4*e and R.state=="ground" and absf(o.y-r[0].y)<2.: return [chief if chief!=null else boss,r[0]]
+	return null
+
+func parry():
+	if parry_t>0. or fin>0. or evo>0.: return false
+	var q: Variant=threat()
+	if q==null: return false
+	var R=game.rider
+	parry_t=.5
+	hurt_t=1.
+	game.slowmo=.75
+	game.hero.dodge=1.
+	game.hero.glad=.6
+	game.shout("딱!","7ff4ff",1.9)
+	game.audio.hit("ready",-5.,1.5)
+	game.audio.hit("spin",-8.,1.4)
+	game.burst(R.pos+Vector3(0,1,0),1.8,Color("7ff4ff"))
+	for i in 2: rings.append([R.pos+Vector3(0,.9,0),(game.cam_at-R.pos).normalized(),-.06*i,.45,3.+i,"7ff4ff",.3])
+	game.combo.append("딱 피하기")
+	game.base+=250
+	game.rest=0.
+	R.spirit=minf(100.,R.spirit+20.)
+	game.perfects+=1
+	shots=shots.filter(func(s): return s[0].distance_to(R.pos)>5.)
+	var f=q[0] if q[0]!=null else near(R.pos,16.)
+	if f!=null:
+		# 파트너가 바로 되갚는다.
+		var a=pal_at+Vector3(0,.8,0)
+		swing=1.
+		bolts.append([jag(a,center(f),.5),0.,.3,.3,"7ff4ff"])
+		if WAY[f.k]=="rush" and f.get("cap",false): stun_(f)
+		strike(f,3.+stage,(center(f)-R.pos)*Vector3(1,0,1),false,"parry")
+		if WAY[f.k]=="fly": f.act=0.
+	return true
+
+func stun_(f):
+	f.open=3.4
+	f.act=0.
+	f.go=false
+	f.cool=5.
+	f.v=Vector3.ZERO
+	game.shout("어질어질!","ffe14a",1.4)
+	game.audio.hit("wall",-3.)
+	game.shake=maxf(game.shake,.8)
+
 func center(f): return f.p+Vector3(0,MID[f.k]*f.size,0)
-func wide(f): return WIDE[f.k]
+func wide(f): return WIDE[f.k]*f.size
 func near(o,r,skip=[]):
 	var best=null
 	var d=r
@@ -124,9 +267,11 @@ func evolve():
 		if ult>=100. and near(game.rider.pos,24.)!=null: return finisher()
 		return command()
 	evo_from=stage
+	if stage==1: game.story.choose()
 	stage+=1
 	gauge=0.
-	power=LAST[stage]
+	power=LAST[stage]*(1.+.03*(game.story.lv-1))
+	for i in [2,3]: pals[i].shade("hue",[0.,.0,2.5][game.story.kin])
 	evo=EVO
 	cut=1.0
 	cut_who=0
@@ -270,7 +415,7 @@ func finale(real):
 				n+=1
 				var c=center(f)
 				for i in 2: bolts.append([jag(c+Vector3(randf_range(-4,4),22,randf_range(-4,4)),f.p,1.6),0.,.30,.26,["ffffff","7ff4ff"][i]])
-				strike(f,14. if f.k!="boss" else 20.,(c-P)*Vector3(1,0,1),true)
+				strike(f,14. if not heavy(f) else 20.,(c-P)*Vector3(1,0,1),true,"fin")
 		if n>0: mid/=n
 		else: mid=P
 		for i in 4: rings.append([mid,Vector3.UP if i%2 else (game.cam_at-mid).normalized(),-.05*i,.7,10.+4.*i,["ffffff","ffe14a","7ff4ff","ff9ad0"][i],.9])
@@ -293,7 +438,7 @@ func attack(f,mul=1.):
 	beat+=1
 	var a=pal_at+Vector3(0,[0.,.9,1.5,2.6][stage],0)
 	var list=[f]
-	var n=[0,1,2,3][stage]+(1 if mul>1. else 0)
+	var n=[0,1,2,3][stage]+(1 if mul>1. else 0)+int(ceil(game.story.has(5)))+(1 if game.story.kin==1 and stage>1 else 0)
 	for i in n-1:
 		var g=near(center(f),9.,list)
 		if g!=null: list.append(g)
@@ -308,11 +453,16 @@ func attack(f,mul=1.):
 		bolts.append([jag(a,c,.55),0.,.2,[0.,.13,.2,.24][stage],["","7ff4ff","ffe14a","ff9ad0"][stage]])
 		a=c
 		strike(g,HURT[stage]*mul,(c-pal_at)*Vector3(1,0,1))
+		if game.story.kin==2 and stage>1 and g==f:
+			rings.append([g.p+Vector3(0,.12,0),Vector3.UP,0.,.35,4.4,"ffb04a",.4])
+			game.shake=maxf(game.shake,.35)
 	lights.append([pal_at+Vector3(0,1,0),9.,"9ff2ff",0.,.25])
 	game.audio.hit(["","zap","zap","thunder"][stage],[0.,-9.,-7.,-6.][stage],randf_range(.92,1.1)*(1.12-.1*stage))
 
-func strike(f,n,dir,ram=false):
+func strike(f,n,dir,ram=false,how=""):
 	if not f.on or f.dead>0.: return
+	if how=="": how="ram" if ram else "pal"
+	n=force(f,n,how)
 	f.hp-=n
 	f.hit=1.
 	hits+=1
@@ -320,9 +470,9 @@ func strike(f,n,dir,ram=false):
 	var c=center(f)
 	dir=dir.normalized() if dir.length()>.01 else Vector3.FORWARD
 	# 0 톡, 1 쾅, 2 마지막 한 방
-	var tier=2 if f.hp<=0. and (ram or n>=4. or f.k in ["boss","vend","kick"]) else (1 if ram or n>=2. or f.hp<=0. else 0)
-	if fin<=0.: ult=minf(100.,ult+n*2.4+(6. if f.hp<=0. else 0.))
-	if f.k!="boss":
+	var tier=2 if f.hp<=0. and (ram or n>=4. or (heavy(f) or f.k in ["vend","kick"])) else (1 if ram or n>=2. or f.hp<=0. else 0)
+	if fin<=0.: ult=minf(100.,ult+minf(n,8.)*2.+(6. if f.hp<=0. else 0.))
+	if not heavy(f):
 		f.v+=dir*[3.5,13.,18.][tier]
 		if tier>0 and f.hp>0.:
 			f.fly=.55
@@ -334,7 +484,7 @@ func strike(f,n,dir,ram=false):
 		game.push_cam=dir*.55
 		game.kick=maxf(game.kick,.45)
 		game.shake=maxf(game.shake,.45)
-	elif mono_t<=0. or f.k=="boss":
+	elif mono_t<=0. or heavy(f):
 		mono_t=1.6
 		game.mono=.17
 		game.stop=maxf(game.stop,.17)
@@ -342,10 +492,10 @@ func strike(f,n,dir,ram=false):
 		game.kick=1.
 		game.shake=maxf(game.shake,1.)
 		game.audio.hit("wall",-3.,1.1)
-	game.pop(c+Vector3(randf_range(-.4,.4),wide(f)*.6,0),"%d"%int(ceil(n*10.+randf()*3.)),"ffe14a" if not ram else "ff7a5a",1.+.25*n)
-	game.stars(c,5+int(n*2),dir)
-	game.burst(c+(game.cam_at-c).normalized()*wide(f)*.8,1.1+.45*n,Color("ffffff") if not ram else Color("ffd0a0"))
-	rings.append([c,(game.cam_at-c).normalized(),0.,.24,1.3+n*.5,"ffffff",.3])
+	game.pop(c+Vector3(randf_range(-.4,.4),wide(f)*.6,0),"%d"%int(ceil(n*10.+randf()*3.)),"ffe14a" if not ram else "ff7a5a",1.+minf(1.,.12*n))
+	game.stars(c,5+mini(12,int(n*2)),dir)
+	game.burst(c+(game.cam_at-c).normalized()*wide(f)*.8,1.1+.45*minf(n,6.),Color("ffffff") if not ram else Color("ffd0a0"))
+	rings.append([c,(game.cam_at-c).normalized(),0.,.24,1.3+minf(n,7.)*.5,"ffffff",.3])
 	lights.append([c,7.,"ffe9a0",0.,.2])
 	if f.hp<=0.: down_(f,dir,ram)
 
@@ -359,10 +509,11 @@ func down_(f,dir,ram):
 	f.free=0.
 	glad=1.2
 	game.hero.glad=.8
-	var big=f.k=="boss"
+	var big=heavy(f)
+	game.story.killed(f)
 	fill(GAIN[f.k])
-	game.base+=PRIZE[f.k]
-	game.combo.append(NAME[f.k]+(" 박치기" if ram else " 격파"))
+	game.base+=PRIZE[f.k] if not f.cap else 3000
+	game.combo.append(("왕" if f.cap else "")+NAME[f.k]+(" 박치기" if ram else " 격파"))
 	game.rest=0.
 	game.rider.spirit=minf(100.,game.rider.spirit+18.)
 	game.shout(["쾅!","펑!","빠악!"][randi()%3] if not big else "콰과광!","ffe14a" if not ram else "ff7a5a",1.3 if not big else 2.2)
@@ -373,10 +524,16 @@ func down_(f,dir,ram):
 	game.buzz(40 if not big else 300)
 	rings.append([center(f),Vector3.UP,0.,.45,4.5 if not big else 16.,"ff9ad0",.4])
 	if big:
+		if f.cap:
+			f.crown.visible=false
+			chief=null
+			game.slowmo=1.2
+			return
 		boss=null
 		boss_due=kills+16
 		game.slowmo=1.2
-		game.tell("먹통대왕을 물리쳤다! 번개동에 불이 돌아왔다!")
+		if game.timed: game.tell("먹통대왕을 물리쳤다! 대단해!")
+		else: game.story.finished()
 		game.crowd.cheer()
 		game.crowd.cheer()
 		high_five()
@@ -394,7 +551,13 @@ func wake(k,p):
 			f.p=p
 			f.y=p.y
 			f.v=Vector3.ZERO
-			f.hp=HP[k]
+			f.max=HP[k]*(1. if game.timed else game.story.hard())
+			f.hp=f.max
+			f.cap=false
+			f.size=1.
+			f.open=0.
+			f.go=false
+			if f.has("crown"): f.crown.visible=false
 			f.t=0.
 			f.dead=0.
 			f.hit=0.
@@ -422,7 +585,8 @@ func lair(p): return Vector3(16,0,30) if p.y<7. else Vector3(16,12,-56)
 func spawns(dt):
 	spawn_t-=dt
 	var p=game.rider.pos
-	if boss==null and kills>=boss_due and spawn_t<1.:
+	var S=game.story
+	if boss==null and (S.final and S.later<=0. or game.timed and kills>=boss_due) and spawn_t<1.:
 		var o=lair(p)
 		if o.distance_to(p)>7.:
 			boss=wake("boss",o)
@@ -432,16 +596,22 @@ func spawns(dt):
 			game.audio.hit("roar",-4.)
 			game.shake=1.
 			return
-	if spawn_t>0. or alive()>=(5 if boss==null else 3): return
-	spawn_t=randf_range(1.6,3.4)
+	if spawn_t>0. or alive()>=(5 if boss==null and chief==null else 3): return
+	# 물든 구역과 한 판 놀이에서는 자주, 되찾은 동네에서는 드물게 나온다.
+	var busy=game.timed or S.here>=0 and not S.zones[S.here].free
+	if S.rest>0. and not game.timed and S.call==null:
+		spawn_t=3.
+		return
+	spawn_t=randf_range(1.4,2.8) if busy else randf_range(3.,5.5)
+	var zone=S.here if busy and not game.timed else -1
 	var spots=game.town.dens.filter(func(q):
 		var d=q.distance_to(p)
-		return d>9. and d<44. and near(q,4.)==null)
+		return d>8. and d<44. and near(q,3.)==null and (zone<0 or S.zone_at(q)==zone))
 	if spots.is_empty(): return
 	spots.sort_custom(func(a,b): return a.distance_to(p)<b.distance_to(p))
 	var q=spots[randi()%mini(4,spots.size())]+Vector3(randf_range(-2,2),0,randf_range(-2,2))
 	var r=randf()
-	var k="box" if r<.30 else ("light" if r<.52 or kills<2 else ("phone" if r<.76 or kills<4 else ("kick" if r<.91 or kills<7 else "vend")))
+	var k="box" if r<.30 else ("light" if r<.52 or S.xp+S.lv*100<120. else ("phone" if r<.76 or S.xp+S.lv*100<140. else ("kick" if r<.91 or S.xp+S.lv*100<190. else "vend")))
 	wake(k,q)
 
 func floor_(p,y):
@@ -465,7 +635,7 @@ func foe(f,dt,i):
 	var d=R.pos-f.p
 	var flat=Vector3(d.x,0,d.z)
 	var l=flat.length()
-	if d.length()>62. and f.k!="boss":
+	if d.length()>(62. if not f.cap else 48.) and f.k!="boss":
 		f.on=false
 		o.visible=false
 		return
@@ -482,7 +652,8 @@ func foe(f,dt,i):
 			game.audio.hit("roar",-6.)
 			rings.append([o2+Vector3(0,.1,0),Vector3.UP,0.,.6,10.,"b08aff",.35])
 	# 처음 알아보면 펄쩍 놀란다.
-	if f.t>.6 and not f.get("seen",false) and d.length()<17. and f.k!="boss":
+	f.open=maxf(0.,f.open-dt)
+	if f.t>.6 and not f.get("seen",false) and d.length()<17. and not heavy(f):
 		f.seen=true
 		f.jolt=1.
 		game.pop(center(f)+Vector3(0,wide(f)+.5,0),"!","ff5a5a",1.7)
@@ -493,7 +664,7 @@ func foe(f,dt,i):
 	var ph=f.t*({"box":5.6,"light":4.6,"phone":11.,"kick":9.,"vend":3.8,"boss":2.2}[f.k])
 	var goal=Vector3.ZERO
 	var chase=l<20. and absf(d.y)<6.
-	match way:
+	match way if not f.cap else "cap":
 		"hop":
 			if chase: goal=flat.normalized()*(3.2 if f.k!="vend" else 2.)*maxf(0.,sin(ph))
 		"fly":
@@ -530,16 +701,19 @@ func foe(f,dt,i):
 				game.shake=maxf(game.shake,1.*clampf(1.-l/30.,0.,1.))
 				game.audio.hit("land",-2.,.55)
 				game.puff(f.p,18,Color("b8b0c8"),7.,.4)
+	if f.cap: goal=lead(f,dt,d,flat,l)
+	if f.k=="kick" and not f.cap: f.go=f.act>0. and f.act<1.
 	if f.t<.6: goal=Vector3.ZERO
 	f.fly=maxf(0.,f.get("fly",0.)-dt)
 	if f.fly>0.:
 		if crash(f,dt):
 			f.fly=0.
 			f.t=maxf(f.t,.7)
-			strike(f,1.5,Vector3.UP)
+			strike(f,1.5,Vector3.UP,false,"wall")
 			if f.dead>0.: return
 			f.cool=1.6
 		f.v*=exp(-dt*2.2)
+	elif f.cap and f.k=="phone": f.v=f.v.lerp(goal,1.-exp(-dt*6.))
 	else: f.v=f.v.lerp(goal,1.-exp(-dt*(4. if way!="rush" else 5.)))
 	var was=f.p
 	f.p+=f.v*dt
@@ -549,7 +723,7 @@ func foe(f,dt,i):
 		if absf(h-f.y)>1.3: f.p=Vector3(was.x,f.y,was.z)
 		else: f.y=h
 		f.p.y=lerpf(f.p.y,f.y,1.-exp(-dt*14.))
-	else: f.p.y=clampf(f.p.y,-2.,R.pos.y+9.)
+	else: f.p.y=clampf(f.p.y,-2.,maxf(f.y+11.,R.pos.y+9.))
 	# 모습
 	o.position=f.p
 	o.rotation=Vector3(0,f.yaw+f.fly*14.,-.5*f.fly)
@@ -595,7 +769,7 @@ func foe(f,dt,i):
 			o.put(5,Vector3(0,.03*sin(ph),0),Vector3(-.12*f.rear,0,0),Vector3(1.+.04*sin(ph),1.+.05*sin(ph+1.),1.))
 		"boss":
 			var up=clampf(f.act*2.4,0.,1.) if f.get("slam",false) else 0.
-			var hurt_=1.-f.hp/HP.boss
+			var hurt_=1.-f.hp/f.max
 			# 체력이 줄 때마다 화면이 깨지고 가시가 돋는다.
 			var want=0 if hurt_<.34 else (1 if hurt_<.68 else 2)
 			if want>f.phase:
@@ -632,7 +806,8 @@ func foe(f,dt,i):
 	var sp=R.v.length()
 	if gap<wide(f)+.75 and f.ramt<=0.:
 		var dir=R.v if sp>1. else -d
-		if R.boost>0. or sp>15. and f.k!="boss":
+		if hurt_t>0. and parry_t>-.6: pass
+		elif R.boost>0. or sp>15. and not heavy(f):
 			f.ramt=.45
 			strike(f,5. if R.boost>0. else 3.,dir,true)
 			game.stop=maxf(game.stop,.11 if R.boost>0. else .07)
@@ -642,11 +817,12 @@ func foe(f,dt,i):
 			game.audio.hit("bam",-3.,1.15)
 			fill(5.)
 			game.shout("박치기!" if R.boost>0. else "퍽!","ff7a5a",1.4)
-			if f.k=="boss": R.v=-R.v*.4+Vector3.UP*5.; R.state="air"; R.free=.3; R.cool=.3; R.boost=0.
+			if heavy(f): R.v=-R.v*.4+Vector3.UP*5.; R.state="air"; R.free=.3; R.cool=.3; R.boost=0.
 		elif R.state=="air" and R.v.y<-1. and R.pos.y>c.y-.1:
 			f.ramt=.4
-			strike(f,3.,Vector3(R.v.x,0,R.v.z)*.3,true)
+			strike(f,3.,Vector3(R.v.x,0,R.v.z)*.3,true,"stomp")
 			R.bounce(13.)
+			game.story.stomped(f.p)
 			game.stop=maxf(game.stop,.08)
 			game.shout("콩!","ffe14a",1.3)
 			game.audio.hit("bam",-5.,1.3)
@@ -655,6 +831,79 @@ func foe(f,dt,i):
 		else:
 			f.ramt=.4
 			strike(f,1.,dir,true)
+
+# 구역 대장의 움직임. 저마다 틈이 생기는 때가 다르다.
+func lead(f,dt,d,flat,l):
+	var R=game.rider
+	var goal=Vector3.ZERO
+	f.act=maxf(0.,f.act-dt) if f.k!="kick" else f.act
+	if f.open>0.:
+		if randf()<dt*6.: game.spark(center(f)+Vector3(randf_range(-1,1),wide(f)*.8,randf_range(-1,1)),1,Color("ffe14a"))
+		if f.k=="phone": goal=Vector3(0,(f.y+.9-f.p.y)*5.,0)
+		return goal
+	match f.k:
+		"vend":
+			if l>7. and l<30.: goal=flat.normalized()*2.6
+			if f.cool<=0. and d.length()<32.:
+				f.n+=1
+				f.cool=1.7
+				if f.n>=4:
+					f.n=0
+					f.open=4.
+					f.cool=5.2
+					game.shout("헥헥...","9af07a",1.4)
+					game.tell("지금이야! 입이 벌어졌어!")
+				else:
+					var side=flat.normalized().cross(Vector3.UP)
+					for j in 3+mini(3,game.story.round_): throw(center(f)+Vector3(0,.8,0),R.pos+R.v*.6+side*(j-(2+mini(3,game.story.round_))*.5)*2.3)
+					game.audio.hit("cans",-6.)
+					f.jolt=1.
+		"kick":
+			f.act-=dt
+			if f.act>0.:
+				f.go=f.act<1.7
+				if f.go:
+					goal=f.dir*17.
+					var c=center(f)
+					var h=R.ray(c,c+f.dir*(wide(f)+1.4))
+					if h!=null and h.normal.y<.6 or f.act<.1 and f.n%3==0:
+						if h!=null:
+							game.burst(h.position,2.4,Color("ffffff"))
+							game.puff(h.position,12,Color("e4dccc"),5.,.5)
+						stun_(f)
+				else: goal=-f.dir*1.5
+			else:
+				f.go=false
+				if l>9.: goal=flat.normalized()*3.
+				if f.cool<=0. and l<30. and absf(d.y)<5.:
+					f.n+=1
+					f.act=2.5
+					f.cool=4.2
+					f.dir=flat.normalized()
+					game.pop(center(f)+Vector3(0,2.,0),"!","ff5a5a",3.)
+					game.audio.hit("roar",-9.,1.4)
+		"phone":
+			var a=f.t*.55
+			var to=R.pos+Vector3(cos(a)*7.,0,sin(a)*7.)
+			to.y=f.y+5.2+sin(f.t*2.)*.4
+			goal=(to-f.p).limit_length(8.)
+			if f.act>0.:
+				goal=f.dir*15.
+				f.go=true
+				if f.p.y<f.y+1.2:
+					f.act=0.
+					f.open=2.6
+					f.cool=5.
+					game.shake=maxf(game.shake,.7)
+					game.puff(f.p,12,Color("d8d0ea"),5.,.45)
+					game.audio.hit("land",-3.,.6)
+			elif f.cool<=0. and l<16.:
+				f.act=1.3
+				f.cool=5.
+				f.dir=(R.pos+R.v*.35-f.p).normalized()
+				game.pop(center(f)+Vector3(0,1.,0),"!","ff5a5a",3.)
+				game.audio.hit("roar",-9.,1.7)
+	return goal
 
 func throw(a,b):
 	var tt=clampf(a.distance_to(b)/16.,.7,1.5)
@@ -681,7 +930,7 @@ func crash(f,dt):
 			game.combo.append("연쇄 충돌")
 			game.base+=150
 			game.shout("우당탕!","ffb04a",1.2)
-			strike(g,2.5,f.v*Vector3(1,0,1))
+			strike(g,2.5,f.v*Vector3(1,0,1),false,"clash")
 			game.audio.hit("wall",-7.,1.25)
 	var h=game.rider.ray(c,c+dir*(sp*dt+wide(f)*.8))
 	if h!=null and h.normal.y>.55 and h.normal.y<.97 and h.normal.dot(dir)<-.05:
@@ -933,7 +1182,7 @@ func pal(dt):
 	wait-=dt
 	wind=clampf(1.-wait/.22,0.,1.) if f!=null and wait>0. and evo<=0. else maxf(0.,wind-dt*9.)
 	if wait<=0. and f!=null and evo<=0.:
-		wait=WAIT[stage]*(1. if f.k!="boss" else .85)
+		wait=WAIT[stage]*(1. if f.k!="boss" else .85)*(game.story.pal_wait() if stage>1 else 1.)
 		attack(f)
 
 func pose_pal(o,show,sp,swing_,happy):
@@ -997,6 +1246,9 @@ func run(dt):
 			game.town.rails.erase(road.rail)
 			road=null
 	hurt_t-=dt
+	parry_t-=dt
+	tell_t-=dt
+	danger=1. if game.mode=="play" and parry_t<=0. and threat()!=null else maxf(0.,danger-dt*8.)
 	hits_t-=dt
 	if hits_t<0.: hits=0
 	if game.mode=="play": spawns(dt)
@@ -1194,5 +1446,10 @@ func clear():
 		f.on=false
 		f.o.visible=false
 	boss=null
+	chief=null
+	for f in foes:
+		f.cap=false
+		f.open=0.
+		if f.has("crown"): f.crown.visible=false
 	shots.clear()
 	spawn_t=3.

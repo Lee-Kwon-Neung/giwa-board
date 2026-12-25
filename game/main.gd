@@ -4,7 +4,7 @@ const Town=preload("res://town.gd")
 const Rider=preload("res://rider.gd")
 const Hero=preload("res://hero.gd")
 const Kit=preload("res://kit.gd")
-const VERSION="v0.6"
+const VERSION="v0.7"
 var town
 var rider
 var hero
@@ -59,6 +59,13 @@ var snowy=0.
 var weather=""
 var wade=0.
 var tint=Vector3.ONE  # 장소마다 다른 색
+var story
+var ghost_run
+var menu
+var timed=false
+var left=0.
+var perfects=0
+var from_=""      # 문자 보낸 사람
 var auto=null     # 시험용: 정해 둔 입력
 
 func _ready():
@@ -122,6 +129,8 @@ func _ready():
 	cam.current=true
 	make_fires()
 	make_fx()
+	story=load("res://story.gd").new()
+	add_child(story)
 	audio=load("res://sound.gd").new()
 	audio.game=self
 	add_child(audio)
@@ -134,12 +143,19 @@ func _ready():
 	film.material=ShaderMaterial.new()
 	film.material.shader=load("res://film.gdshader")
 	lens.add_child(film)
+	story.setup(self)
+	ghost_run=load("res://ghost.gd").new()
+	add_child(ghost_run)
+	ghost_run.setup(self)
 	for i in 4: ghosts.append(hero.ghost(["7ff4ff","ff9ad0","ffe14a","b8a0ff"][i]))
 	var layer=CanvasLayer.new()
 	add_child(layer)
 	hud=load("res://hud.gd").new()
 	hud.game=self
 	layer.add_child(hud)
+	menu=load("res://menu.gd").new()
+	menu.game=self
+	layer.add_child(menu)
 	get_window().focus_exited.connect(func():
 		stick=Vector2.ZERO
 		rider.hold=false)
@@ -287,12 +303,14 @@ func on_did(what,data):
 	audio.hear(what,data)
 	match what:
 		"trick":
+			# 같은 묘기만 되풀이하면 점수가 줄어든다.
+			base+=int(data[1]*[1.,.6,.35,.15][mini(3,combo.count(data[0]))])
 			combo.append(data[0])
-			base+=data[1]
 			rest=0.
 			if combo.size()>9: combo.pop_front()
 			rider.spirit=minf(100.,rider.spirit+4.)
 			fight.fill(2.5)
+			story.trick()
 			if combo.size()%4==0: crowd.cheer()
 		"push":
 			kick=maxf(kick,.16)
@@ -316,6 +334,25 @@ func on_did(what,data):
 			kick=maxf(kick,.35)
 			shout(["촤아악!","끼이익!","스르륵!"][randi()%3],"9ff2ff")
 		"land":
+			story.landed(data)
+			if rider.perfect:
+				# 딱 맞춰 내렸다: 속도를 잃지 않고 튀어 나간다.
+				rider.perfect=false
+				perfects+=1
+				var f=rider.v.normalized() if rider.v.length()>1. else rider.ahead
+				rider.v=f*minf(rider.v.length()+6.,rider.FAST)
+				rider.spirit=minf(100.,rider.spirit+15.)
+				fight.fill(6.)
+				combo.append("딱 착지")
+				base+=200
+				rest=0.
+				slowmo=maxf(slowmo,.28)
+				shout("딱!","7ff4ff",1.8)
+				audio.hit("ready",-7.,1.4)
+				hero.glad=.8
+				fight.rings.append([rider.pos+rider.n*.1,rider.n,0.,.4,4.,"7ff4ff",.3])
+				burst(rider.pos+Vector3(0,.3,0),1.3,Color("7ff4ff"))
+				data=minf(data,.4)
 			if rider.on_wall(): hero.plant=.55
 			shake=maxf(shake,data*.7)
 			puff(rider.pos,int(3+data*10),Color("d8d0ea"),1.5+data*4.,.24)
@@ -343,6 +380,7 @@ func on_did(what,data):
 				hero.plant=.3
 				shout("탓!","fff3d6")
 		"twice":
+			story.again_jump()
 			smear=.5
 			puff(rider.pos,14,Color("7fe8ff"),4.,.24)
 			shout("훅!","9ff2ff")
@@ -364,6 +402,7 @@ func on_did(what,data):
 		"flip":
 			hero.shout=.35
 			fight.pal_flip=1.
+			story.flipped()
 		"back": tell("파트너가 건져 줬다!")
 		"empty": tell("기운이 모자라! 묘기로 채우자")
 		"grind":
@@ -372,7 +411,11 @@ func on_did(what,data):
 			rider.spirit=minf(100.,rider.spirit+data*.5)
 			if randf()<.6: puff(rider.pos,1,Color("7fe8ff") if randf()<.6 else Color("ffd257"),3.,.12,.35)
 
-func tell(s):
+# 이은 수만큼 곱한다. 열둘까지.
+func many(): return clampi(combo.size(),1,12)
+
+func tell(s,who=""):
+	from_=who
 	audio.hit("sms",-13.)
 	note=s
 	note_t=2.6
@@ -380,10 +423,71 @@ func tell(s):
 func start():
 	if mode!="title": return
 	mode="play"
+	timed=false
 	reset()
 	free_look=0.
-	tell("검은 신호 몬스터 등장! 파트너랑 달리자")
+	tell("검은 신호가 동네를 물들였어! 파트너랑 색을 되찾자")
 	audio.begin()
+
+# 3분 한 판: 같은 자리에서 시작해 점수만 겨룬다.
+func start_timed():
+	audio.begin()
+	mode="play"
+	timed=true
+	left=180.
+	score=0
+	best=0
+	perfects=0
+	combo.clear()
+	base=0
+	got.clear()
+	fight.clear()
+	fight.kills=0
+	fight.boss_due=14
+	fight.gauge=30.
+	fight.ult=0.
+	fight.stage=1
+	fight.power=0.
+	fight.spawn_t=1.5
+	story.call=null
+	story.chief_zone=-1
+	rider.spirit=60.
+	reset()
+	free_look=0.
+	ghost_run.begin()
+	tell("3분 동안 신나게! 기록에 도전하자")
+	shout("출발!","ffe14a",2.)
+
+func home():
+	mode="title"
+	timed=false
+	fight.clear()
+	fight.stage=1
+	fight.gauge=20.
+	story.call=null
+	story.chief_zone=-1
+	combo.clear()
+	base=0
+	score=0
+	got.clear()
+	words.clear()
+	pops.clear()
+	fx.clear()
+	note_t=0.
+	reset()
+	rider.ahead=Vector3.BACK
+	rider.pos=Vector3(-3,0,36)
+	ghost_run.ask()
+
+func finish():
+	score+=base*many()
+	combo.clear()
+	base=0
+	menu.res={"score":score,"best":ghost_run.finish(score)}
+	audio.hit("evolve",-4.)
+	fight.clear()
+	mode="end"
+	menu.show_("result")
 
 func keys():
 	var a=Vector2(int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),int(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-int(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
@@ -393,6 +497,14 @@ func _process(delta):
 	step(minf(delta,.1))
 
 func step(real):
+	if menu.open!="":
+		# 가방을 여는 동안 놀이는 멈춘다.
+		rider.wish=Vector3.ZERO
+		audio.run(real)
+		story.save_tick(real)
+		hud.queue_redraw()
+		menu.queue_redraw()
+		return
 	# 때린 순간에는 거의 멈추고, 진화할 때는 느리게 흐른다.
 	stop=maxf(0.,stop-real)
 	slowmo=maxf(0.,slowmo-real)
@@ -420,6 +532,13 @@ func step(real):
 	flash_look()
 	fight.run(delta)
 	props.run(delta)
+	story.run(delta,real)
+	ghost_run.run(delta)
+	if timed and mode=="play":
+		var was=left
+		left-=real
+		if left<10. and ceili(left)!=ceili(was): audio.hit("clap",-8.,1.5)
+		if left<=0.: finish()
 	crowd.run(delta)
 	trains(delta)
 	watch(real,delta)
@@ -463,6 +582,7 @@ func season(dt):
 	# 물웅덩이를 지나면 물이 튄다.
 	wade-=dt
 	if mode=="play" and rider.state=="ground" and rider.n.y>.97 and not rider.on_roof and rider.v.length()>4. and puddle(o):
+		story.splashed()
 		if wade<=-.25: audio.hit("splash",-9.,randf_range(.9,1.15))
 		if wade<=0.:
 			wade=.05
@@ -577,12 +697,13 @@ func touch_things(delta):
 			mm.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ONE*.0001),o))
 			continue
 		var d=(cam_at-o)
-		if mode=="play" and (p+rider.up*.7).distance_squared_to(o)<2.4:
+		if mode=="play" and (p+rider.up*.7).distance_squared_to(o)<story.reach():
 			got[i]=true
 			puff(o,12,Color("bff6ff"),3.5,.18)
 			rider.spirit=minf(100.,rider.spirit+14.)
 			fight.fill(5.)
 			base+=50
+			story.coins+=1 if i%3==0 and not timed else 0
 			audio.wisp(combo.size())
 			if got.size()==town.wisps.size():
 				tell("번개동 도깨비불을 모두 모았다!")
@@ -721,7 +842,7 @@ func tally(delta):
 	if rider.state=="ground" and not rider.on_wall(): rest+=delta
 	else: rest=minf(rest,.0)
 	if combo.size()+base>0 and rest>1.1:
-		var win=base*maxi(1,combo.size())
+		var win=base*many()
 		score+=win
 		if win>best: best=win
 		last=[win,combo.size(),0.]
@@ -780,15 +901,26 @@ func neon(delta):
 var rim_to=Vector3.ZERO
 
 func press_jump():
+	if menu.open!="": return
 	if mode=="title": return start()
+	fight.parry()
 	rider.want=.14
 	rider.hold=true
 
 func press_pal():
-	if mode=="play": fight.evolve()
+	if mode=="play" and menu.open=="": fight.evolve()
 
 func press_trick():
-	if mode=="play": rider.flip()
+	if mode!="play" or menu.open!="": return
+	if fight.parry(): return
+	# 땅에 닿기 직전에 누르면 딱 착지
+	if rider.state=="air" and rider.v.y<-3. and rider.airtime>.3:
+		var t_=.17*story.eye()
+		var h=rider.ray(rider.pos+Vector3(0,.3,0),rider.pos+rider.v*t_-Vector3(0,.1,0))
+		if h!=null and h.normal.y>.35:
+			rider.perfect=true
+			return
+	rider.flip()
 
 func _unhandled_key_input(e):
 	if not e is InputEventKey or e.echo: return
@@ -796,7 +928,9 @@ func _unhandled_key_input(e):
 		if e.pressed: press_jump()
 		else: rider.hold=false
 	elif e.pressed:
-		if mode=="title": return start()
+		if e.keycode in [KEY_TAB,KEY_B,KEY_ESCAPE] and mode=="play": return menu.close() if menu.open=="bag" else menu.show_("bag")
+		if menu.open!="": return
+		if mode=="title": return start_timed() if e.keycode in [KEY_T,KEY_3] else start()
 		match e.keycode:
 			KEY_SHIFT,KEY_J,KEY_E: press_trick()
 			KEY_K,KEY_F,KEY_Q: press_pal()

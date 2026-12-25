@@ -137,6 +137,13 @@ func hit(q,dir,power,who=0):
 			game.audio.hit("capsule",-8.,1.3)
 	game.pop(q.p+Vector3(0,1.5,0),WORD[q.k],"ffe14a",1.2)
 	if who==0:
+		game.story.touched(q.k)
+		if q.k=="gacha" and not game.timed:
+			# 기계를 직접 치면 반값
+			if game.story.coins>=5:
+				game.story.coins-=5
+				game.story.draw_card(true)
+			elif game.note_t<=0.: game.tell("동전 5개가 있으면 딱지를 뽑을 수 있어")
 		game.combo.append(NAME[q.k])
 		if game.combo.size()>9: game.combo.pop_front()
 		game.base+=80
@@ -205,7 +212,7 @@ func run(dt):
 			b[1]=Vector3(b[1].x*.7,-b[1].y*.42,b[1].z*.7) if b[1].y<-1.2 else Vector3(b[1].x*.94,0,b[1].z*.94)
 			b[4]*=.7
 		b[3]+=b[4]*dt
-		if b[8]<2 and b[5]>.5 and b[0].distance_squared_to(R.pos+Vector3(0,.4,0))<1.0:
+		if b[8]<2 and b[5]>.5 and b[0].distance_squared_to(R.pos+Vector3(0,.4,0))<game.story.reach()*.42:
 			b[5]=99.
 			R.spirit=minf(100.,R.spirit+3.)
 			game.base+=20

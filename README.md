@@ -1,6 +1,6 @@
 # 기와보드 (Giwa Board)
 
-**v0.5** 낮과 밤이 도는 한국 동네 번개동을 스케이트보드로 누비며, 파트너 도깨비와 함께 몬스터를 물리치는 3D 게임. 길, 벽, 옥상, 난간, 전깃줄, 하늘의 네온 노선까지 모두 탄다.
+**v0.7** 검은 신호에 물든 2000~2010년대 한국 동네 번개동을 스케이트보드로 누비며, 파트너 도깨비와 함께 색을 되찾는 3D 게임. 3분 동안 점수를 겨루는 한 판도 있다. 길, 벽, 옥상, 난간, 전깃줄, 하늘의 네온 노선까지 모두 탄다.
 
 ## 조작
 
@@ -9,7 +9,9 @@
 | 달리기 | 방향키, WASD | 왼쪽 화면 끌기 |
 | 뛰기, 공중 도약 | 스페이스 (공중에서 한 번 더) | 빨간 단추 |
 | 묘기(공중), 질주(땅) | Shift, J, E | 파란 단추 |
-| 파트너 공격, 진화 | K, F, Q | 보라(노랑) 단추 |
+| 파트너 공격, 진화, 던지기, 번개 길, 필살기 | K, F, Q | 보라(노랑) 단추 |
+| 딱 피하기, 딱 착지 | 부딪히거나 내리기 직전에 Shift | 직전에 파란 단추 |
+| 가방(딱지, 보드, 파트너, 동네) | Tab, B | 가방 단추 |
 | 둘러보기 | 마우스 끌기 | 오른쪽 화면 끌기 |
 | 처음 자리로, 소리 | R, M | 오른쪽 위 단추 |
 
@@ -21,12 +23,12 @@
 
 ```
 godot --headless --path game --import
-godot --headless --path game --script tests/ride.gd      (절대 경로로)
+godot --headless --path game --script tests/ride.gd      (절대 경로로, tests/play.gd도)
 godot --headless --path game --export-release Web 절대경로/build/index.html
 node tools/lan.cjs
 ```
 
-build 폴더의 파일을 Tomcat webapps/giwa에 넣는다. 주소는 /giwa/ 이고 듀오 오락실에서도 열린다.
+build 폴더의 파일과 server/record.jsp를 Tomcat webapps/giwa에 넣는다. 주소는 /giwa/ 이고 듀오 오락실에서도 열린다.
 
 간판은 `python tools/atlas.py`, 몸은 `python tools/shapes.py`, 표정은 `python tools/faces.py`, 효과 그림은 `python tools/fxart.py`, 사람 동작은 `python tools/moves.py`, 음악과 효과음은 `python tools/sound.py`로 다시 만든다. 나머지 모양은 모두 게임 안에서 코드로 짓는다.
 

@@ -32,27 +32,34 @@ func part(f,parent):
 	parent.add_child(m)
 	return m
 
-func _ready():
-	add_child(rig)
-	rig.add_child(board)
-	part(func(k):
+var decks=[]
+func deck(col):
+	for q in decks: q.queue_free()
+	decks=[]
+	decks.append(part(func(k):
 		k.begin()
 		var pt=func(u,w,y):
 			var z=(u-.5)*1.3
 			var e=clampf((absf(z)-.42)/.23,0.,1.)
 			return Vector3((w-.5)*.34*sqrt(1.-pow(clampf((absf(z)-.46)/.19,0.,1.),2.)*.75),.13+.13*e*e+y,z)
-		k.grid(func(u,w): return pt.call(u,w,.035),18,3,"2a2f58",0)
-		k.grid(func(u,w): return pt.call(1.-u,w,0.),18,3,"ffe14a",0)
-		for s in [0.,1.]: k.grid(func(u,w): return pt.call(u if s==0. else 1.-u,s,.035*(1.-w)),18,1,"ff5fa8",0)
+		k.grid(func(u,w): return pt.call(u,w,.035),18,3,col[0],0)
+		k.grid(func(u,w): return pt.call(1.-u,w,0.),18,3,col[1],0)
+		for s in [0.,1.]: k.grid(func(u,w): return pt.call(u if s==0. else 1.-u,s,.035*(1.-w)),18,1,col[2],0)
 		k.done()
 		for z in [-.36,.36]: k.box(Vector3(0,.065,z),Vector3(.24,.055,.07),"d8dcec",0)
 		k.ink=0.
 		for x in [-.06,.06]: k.box(Vector3(x,.108,0),Vector3(.035,.03,.5),"7ff4ff",9)
-		,board)
+		,board))
 	wheels=part(func(k):
 		for z in [-.36,.36]:
-			for x in [-.14,.14]: k.tube(Vector3(x-.04,.062,z),Vector3(x+.04,.062,z),.062,.062,"ff5fa8",0,10)
+			for x in [-.14,.14]: k.tube(Vector3(x-.04,.062,z),Vector3(x+.04,.062,z),.062,.062,col[2],0,10)
 		,board)
+	decks.append(wheels)
+
+func _ready():
+	add_child(rig)
+	rig.add_child(board)
+	deck(["2a2f58","ffe14a","ff5fa8"])
 	flame=part(func(k):
 		k.ink=0.
 		for i in 9: k.ball(Vector3(sin(i*2.)*.1,.05,.35+i*.2),.2-.019*i,["7ff4ff","ffffff","5fa8ff"][i%3],9,7,5),board)

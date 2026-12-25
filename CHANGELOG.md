@@ -46,3 +46,13 @@
 - rider.gd: next_flip, flow, mount(), SKY(네온 노선과 번개 길). hero.gd: wob, plant, dodge, prev로 자세 잇기, view_at으로 얼굴 각도 보정.
 - crowd.gd: friends를 user://friends.json에 저장한다(브라우저 안에만 남는다).
 - tools/shapes.py 주인공 머리와 옷, tools/atlas.py 간판, tools/faces.py, tools/sound.py 효과음 14개.
+
+## 0.7 · 번개동을 되찾아라 (2026-12-26)
+
+- 이유: 소유자가 게임성을 크게 올리고 싶어 했고, 추천한 열 가지를 모두 골랐다.
+- game/story.gd 추가: 구역(ZONES), 의뢰(ASK), 딱지(CARDS, PAIRS), 보드(BOARDS), 레벨과 진화 갈래(kin), 저장(user://save.json). 숫자를 바꾸려면 맨 위 표를 고친다.
+- game/ghost.gd 추가: 한 판의 길을 0.25초마다 11바이트로 적고, 다른 사람의 기록을 달리게 한다. game/menu.gd: 가방과 결과 화면. game/art.gd: 딱지 그림.
+- server/record.jsp 추가: Tomcat webapps/giwa에 함께 넣는다. 한 판 최고 기록을 사람마다 하나, 모두 여덟 개까지 Tomcat 작업 폴더의 글 파일에 둔다. 데이터베이스는 쓰지 않는다. 이름은 정해진 동물 여덟 가지뿐이라 개인정보가 없다. 닿지 않으면 게임은 이 기기 기록만 쓴다.
+- fight.gd: force()가 약점과 대장의 틈을 셈한다. captain_up(), lead(), stun_()이 구역 대장이고 parry(), threat()이 딱 피하기다. 먹통대왕은 story.final이거나 한 판에서 열넷을 잡았을 때만 나온다.
+- cel.gdshader: zone(물든 구역), hue(진화 갈래의 색). rider.gd의 TOP, JUMP, COST, fall은 보드에 따라 바뀐다.
+- tests/play.gd 추가.

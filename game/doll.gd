@@ -140,7 +140,7 @@ func seat(b,a,y,x):
 	x=x.normalized() if x.length()>.001 else (Vector3.UP if absf(y.y)<.9 else Vector3.RIGHT)
 	var z=x.cross(y)
 	sk.set_bone_pose_position(b,a)
-	sk.set_bone_pose_rotation(b,Quaternion(Basis(x,y,z)))
+	sk.set_bone_pose_rotation(b,Quaternion(Basis(x,y,z).orthonormalized()))
 
 func apply(j):
 	var up=(j[J.NECK]-j[J.PELVIS])

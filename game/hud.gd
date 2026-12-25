@@ -1,4 +1,5 @@
 extends Control
+const Art=preload("res://art.gd")
 # 화면 위 글자와 단추. 먹선 두른 만화 느낌으로 그린다.
 const BIG=preload("res://fonts/BlackHanSans.ttf")
 const BRUSH=preload("res://fonts/EastSeaDokdo.ttf")
@@ -34,7 +35,20 @@ func spots():
 	# 단추 자리: 뛰기, 묘기
 	var m=minf(size.x,size.y)
 	var r=clampf(m*.095,34.*u,64.*u)
-	return {"jump":[Vector2(size.x-r*1.6,size.y-r*1.7),r*1.12],"trick":[Vector2(size.x-r*3.8,size.y-r*1.35),r*.88],"pal":[Vector2(size.x-r*1.45,size.y-r*4.05),r*.92],"sound":[Vector2(size.x-30*u,34*u),22*u],"home":[Vector2(size.x-82*u,34*u),22*u]}
+	return {"jump":[Vector2(size.x-r*1.6,size.y-r*1.7),r*1.12],"trick":[Vector2(size.x-r*3.8,size.y-r*1.35),r*.88],"pal":[Vector2(size.x-r*1.45,size.y-r*4.05),r*.92],"sound":[Vector2(size.x-30*u,34*u),22*u],"home":[Vector2(size.x-82*u,34*u),22*u],"bag":[Vector2(size.x-34*u,88*u),27*u]}
+
+func doors():
+	# 첫 화면의 단추: 이야기, 한 판, 이름
+	var wide=size.x>size.y
+	var x=size.x*(.3 if wide else .5)
+	var y=size.y*(.59 if wide else .76)
+	return {"story":Rect2(x-125*u,y-26*u,250*u,50*u),"race":Rect2(x-125*u,y+34*u,250*u,46*u),"name":Rect2(x-88*u,y+90*u,176*u,34*u)}
+
+static func paint(ci,r_,round_,col):
+	var b=StyleBoxFlat.new()
+	b.bg_color=col
+	b.set_corner_radius_all(int(round_))
+	ci.draw_style_box(b,r_)
 
 func brush_bar(a,b,h,col):
 	# 붓으로 그은 띠
@@ -60,13 +74,22 @@ func title():
 	txt(BIG,c+Vector2(4*u,34*u),"기와보드",84,RED)
 	txt(BIG,c+Vector2(0,30*u),"기와보드",84,PAPER,10)
 	txt(BRUSH,c+Vector2(0,-52*u),"번개동을 가르는 두 바퀴",34,PAPER,9)
-	var y=size.y*(.62 if wide else .84)
-	var k=1.+sin(game.t*3.5)*.03
-	brush_bar(Vector2(c.x-105*u*k,y),Vector2(c.x+105*u*k,y),50*u,RED)
-	txt(BIG,Vector2(c.x,y+9*u),"눌러서 출발",26,PAPER,6)
-	if wide:
-		txt(BIG,Vector2(c.x,y+62*u),"방향키 달리기,  스페이스 뛰기(공중에서 한 번 더)",15,PAPER,6)
-		txt(BIG,Vector2(c.x,y+86*u),"Shift 묘기/질주,  K 파트너 공격/진화,  마우스 끌기 둘러보기",15,PAPER,6)
+	var D=doors()
+	var k=1.+sin(game.t*3.5)*.02
+	for q in [["story","이야기 달리기",RED,25],["race","3분 한 판",Color("2f8fe8"),22]]:
+		var R=D[q[0]]
+		var o=R.get_center()
+		brush_bar(o-Vector2(R.size.x*.46*k,0),o+Vector2(R.size.x*.46*k,0),R.size.y,q[2])
+		txt(BIG,o+Vector2(0,8*u),q[1],q[3],PAPER,6)
+	var N=D["name"]
+	plate(N,17*u,Color(INK,.85))
+	txt(BIG,N.get_center()+Vector2(0,6*u),"내 이름: %s  (바꾸기)"%game.story.NAMES[game.story.who],13,PAPER)
+	var top=game.ghost_run.board()
+	if top.size(): txt(BIG,Vector2(c.x,N.end.y+20*u),"한 판 1등  %s  %d점"%[game.story.NAMES[top[0][0]],top[0][1]],13,GOLD,6)
+	if wide and not seen_touch and N.end.y+72*u<size.y:
+		var y=N.end.y+44*u
+		txt(BIG,Vector2(c.x,y),"방향키 달리기,  스페이스 뛰기,  Shift 묘기와 질주,  K 파트너",13,PAPER,6)
+		txt(BIG,Vector2(c.x,y+20*u),"부딪히기 직전, 내리기 직전에 Shift를 누르면 딱!",13,PAPER,6)
 	txt(BIG,Vector2(size.x-34*u,size.y-14*u),game.VERSION,13,PAPER,5)
 
 func play():
@@ -94,7 +117,9 @@ func play():
 	var g=r.spirit/100.
 	brush_bar(Vector2(28*u,70*u),Vector2(158*u,70*u),17*u,INK)
 	brush_bar(Vector2(31*u,70*u),Vector2(31*u+124*u*g+1.,70*u),10*u,Color("7fe8ff") if g>.22 else Color("8a7f9a"))
-	txt(BIG,Vector2(size.x*.5,40*u),"%d"%game.score,30,PAPER,9)
+	if game.timed: clock()
+	else: txt(BIG,Vector2(size.x*.5,40*u),"%d"%game.score,30,PAPER,9)
+	if game.fight.fin<=0. and game.fight.evo<=0.: guide()
 	partner()
 	# 이어지는 묘기
 	if game.fight.fin>0.: pass
@@ -102,7 +127,7 @@ func play():
 		var y=size.y*(.8 if size.x>size.y else .66)
 		var s=" + ".join(game.combo.slice(-3))
 		txt(BIG,Vector2(size.x*.5,y),s,20,PAPER,8)
-		txt(BIG,Vector2(size.x*.5,y+30*u),"%d × %d"%[game.base,maxi(1,game.combo.size())],26,GOLD,9)
+		txt(BIG,Vector2(size.x*.5,y+30*u),"%d × %d"%[game.base,game.many()],26,GOLD,9)
 	elif game.last[2]<1.6 and game.last[0]>0:
 		txt(BIG,Vector2(size.x*.5,size.y*(.8 if size.x>size.y else .66)-game.last[2]*24*u),"+%d"%game.last[0],36,Color(1.,.88,.3,clampf(1.6-game.last[2],0,1)),9)
 	# 만화 의성어
@@ -114,9 +139,10 @@ func play():
 		txt(BRUSH,Vector2(4*u,5*u),w[0],72,INK,16)
 		txt(BRUSH,Vector2.ZERO,w[0],72,Color(w[2]),12)
 	draw_set_transform(Vector2.ZERO)
+	card_pop()
 	if game.note_t>0.:
 		var a=clampf(game.note_t*3.,0.,1.)
-		var ny=size.y*.26 if size.y>size.x else (size.y*.2+22*u if game.fight.boss!=null else 96*u)
+		var ny=size.y*.275 if size.y>size.x else (size.y*.2+44*u if game.fight.boss!=null or game.fight.chief!=null else 122*u)
 		if game.fight.fin<=0. and game.fight.evo<=0.: sms(ny,a)
 	buttons(r)
 
@@ -139,10 +165,83 @@ func sms(ny,a):
 	for i in 4: draw_rect(Rect2(o+Vector2(12+i*4,18-i*2.5)*u,Vector2(2.6,2.+i*2.5)*u),ink)
 	draw_rect(Rect2(o+Vector2(33,11)*u,Vector2(13,9)*u),ink,false,1.4*u)
 	draw_polyline(PackedVector2Array([o+Vector2(33,11)*u,o+Vector2(39.5,16)*u,o+Vector2(46,11)*u]),ink,1.4*u)
-	txt(BIG,o+Vector2(52,20)*u,"새 문자 1통",10,ink,0,false)
+	txt(BIG,o+Vector2(52,20)*u,("새 문자: "+game.from_) if game.from_!="" else "새 문자 1통",10,ink,0,false)
 	draw_rect(Rect2(o+Vector2(w/u+4,11)*u,Vector2(15,8)*u),ink,false,1.4*u)
 	for i in 3: draw_rect(Rect2(o+Vector2(w/u+6+i*4.2,13)*u,Vector2(3,4)*u),ink)
 	txt(BIG,Vector2(size.x*.5,o.y+43*u),game.note,17,ink)
+
+func clock():
+	# 남은 시간과 상대와의 차이
+	var l=maxf(0.,game.left)
+	var hot=l<10.
+	var cx=size.x*(.5 if size.x>size.y else .575)
+	txt(BIG,Vector2(cx,42*u),"%d:%02d"%[int(l)/60,int(ceil(l))%60 if ceil(l)<60*(int(l)/60+1) else 59],(34 if not hot else 40),PAPER if not hot or fmod(l,1.)>.5 else RED,10)
+	txt(BIG,Vector2(cx,66*u),"%d점"%game.ghost_run.now_score(),17,GOLD,7)
+	var G=game.ghost_run
+	if G.rival!=null:
+		var name_="지난번의 나" if G.rival.me else game.story.NAMES[G.rival.who]
+		txt(BIG,Vector2(size.x*.5,86*u if size.x>size.y else size.y*.2),"%s보다 %d점 %s"%[name_,absi(G.ahead_by),"앞섬" if G.ahead_by>=0 else "뒤짐"],13,CYAN if G.ahead_by>=0 else Color("ff9ab0"),6)
+		if G.body.visible and not game.cam.is_position_behind(G.body.position):
+			txt(BIG,game.cam.unproject_position(G.body.position+Vector3(0,2.1,0)),name_,13,CYAN,6)
+
+func guide():
+	# 지금 할 일과 갈 곳
+	var S=game.story
+	var y=64*u
+	var h=S.headline()
+	if h!="":
+		var n=15
+		var w=BIG.get_string_size(h,0,-1,int(n*u)).x
+		var yy=y if size.x>size.y else size.y*.195
+		plate(Rect2(size.x*.5-w*.5-12*u,yy-17*u,w+24*u,25*u),12*u,Color(INK,.78))
+		txt(BIG,Vector2(size.x*.5,yy+1*u),h,n,GOLD if S.call!=null else PAPER)
+	for g in S.goals().slice(0,3):
+		var at=g[0]+Vector3(0,3.4,0)
+		var d=at.distance_to(game.rider.pos)
+		var behind=game.cam.is_position_behind(at)
+		var p=game.cam.unproject_position(at)
+		if behind: p=size-p
+		var box=Rect2(Vector2(46,size.y/u*.27)*u,size-Vector2(92*u,size.y*.27+190*u)).abs()
+		var c=Color(g[1])
+		if behind or not box.has_point(p):
+			var mid=box.get_center()
+			var v=p-mid
+			if behind and v.y<0.: v.y=-v.y
+			if v.length()<1.: v=Vector2(0,1)
+			var k=minf(box.size.x*.5/maxf(1.,absf(v.x)),box.size.y*.5/maxf(1.,absf(v.y)))
+			p=mid+v*k
+			v=v.normalized()
+			var s_=v.orthogonal()
+			for e in [[19.,INK],[14.,c]]: draw_colored_polygon(PackedVector2Array([p+v*e[0]*u,p-v*e[0]*.7*u+s_*e[0]*.8*u,p-v*e[0]*.7*u-s_*e[0]*.8*u]),e[1])
+			txt(BIG,p+Vector2(0,30*u if v.y<.7 else -20*u),"%s %dm"%[g[2],int(d)],12,PAPER,6)
+		else: txt(BIG,p,"%s %dm"%[g[2],int(d)],14,c,7)
+
+func card_pop():
+	# 새로 얻은 딱지가 크게 뒤집히며 나온다.
+	var q=game.story.show_card
+	if q==null: return
+	var t=2.6-q[1]
+	var k=minf(1.,t*5.)*minf(1.,q[1]*5.)
+	var p=Vector2(size.x*.5,size.y*.47)
+	var C=game.story.CARDS[q[0]]
+	draw_set_transform(p,(1.-minf(1.,t*3.))*1.2,Vector2(k*absf(cos(maxf(0.,.5-t)*TAU*2.))+.02,k+.02))
+	for i in 12:
+		var a=TAU*i/12.+t*.8
+		draw_colored_polygon(PackedVector2Array([Vector2.ZERO,Vector2(cos(a-.09),sin(a-.09))*104*u,Vector2(cos(a+.09),sin(a+.09))*104*u]),Color(1.,.92,.5,.55))
+	card_draw(Vector2.ZERO,54*u,q[0])
+	draw_set_transform(Vector2.ZERO)
+	if t>.2 and q[1]>.2:
+		txt(BIG,p+Vector2(0,92*u),("새 딱지! " if q[2] else "별 하나 더! ")+C[0],22,Color(C[2]),9)
+		txt(BIG,p+Vector2(0,114*u),C[1],14,PAPER,7)
+
+func card_draw(p,r_,i):
+	# 가방과 같은 그림을 쓴다.
+	var a=PackedVector2Array()
+	for j in 40: a.append(p+Vector2(cos(TAU*j/40.),sin(TAU*j/40.))*r_*(1.08 if j%2 else 1.))
+	draw_colored_polygon(a,INK)
+	draw_circle(p,r_*.92,Color(game.story.CARDS[i][2]))
+	draw_circle(p,r_*.74,Color("fffaf0"))
+	Art.icon(self,p,r_*.56,game.story.CARDS[i][3],Color(game.story.CARDS[i][2]).darkened(.22))
 
 func partner():
 	# 파트너 이름과 진화 게이지, 대왕 체력
@@ -152,7 +251,7 @@ func partner():
 	brush_bar(Vector2(28*u,y),Vector2(158*u,y),17*u,INK)
 	var c=GOLD if not full or fmod(game.t*6.,2.)<1. else Color.WHITE
 	brush_bar(Vector2(31*u,y),Vector2(31*u+124*u*F.gauge/100.+1.,y),10*u,c)
-	var name_=F.NAMES[F.stage]
+	var name_=("Lv%d "%game.story.lv if F.stage==1 else "")+F.title()
 	txt(BIG,Vector2(30*u,y+27*u),name_,17,PAPER,7,false)
 	if F.stage>1:
 		var w=BIG.get_string_size(name_,0,-1,int(17*u)).x
@@ -168,14 +267,22 @@ func partner():
 	var todo=F.duty()
 	if not seen_touch: txt(BIG,Vector2(30*u,yu+27*u),"K  "+todo,16,GOLD if todo in ["필살!","진화!"] else PAPER,7,false)
 	elif hot: txt(BIG,Vector2(30*u,yu+27*u),"필살기 준비!",15,GOLD,7,false)
-	if F.hits>1: txt(BIG,Vector2(size.x-70*u,size.y*.3),"%d연타!"%F.hits,24+minf(F.hits,12),GOLD,9)
-	if F.boss!=null:
+	if F.hits>1: txt(BIG,Vector2(size.x-70*u,size.y*.34),"%d연타!"%F.hits,24+minf(F.hits,12),GOLD,9)
+	# 지금 누르면 딱!
+	if F.danger>.05:
+		var o=game.cam.unproject_position(game.rider.pos+Vector3(0,1.,0))
+		var rr=(62.+18.*sin(game.t*30.))*u
+		draw_arc(o,rr,0,TAU,40,Color(INK,F.danger),9*u)
+		draw_arc(o,rr,0,TAU,40,Color(CYAN,F.danger),5*u)
+		if not game.hud.seen_touch: txt(BIG,o-Vector2(0,rr+8*u),"Shift!",18,CYAN,8)
+	var B=F.boss if F.boss!=null else F.chief
+	if B!=null and B.on:
 		var w=minf(size.x*.62,420*u)
-		var yy=(size.y*.2 if size.y>size.x else 78*u)
+		var yy=(size.y*.235 if size.y>size.x else 106*u)
 		var a=Vector2(size.x*.5-w*.5,yy)
 		brush_bar(a,a+Vector2(w,0),22*u,INK)
-		brush_bar(a+Vector2(3*u,0),a+Vector2(3*u+(w-6*u)*clampf(F.boss.hp/F.HP.boss,0.,1.)+1.,0),13*u,RED)
-		txt(BIG,a+Vector2(w*.5,-12*u),"먹통대왕",18,PAPER,8)
+		brush_bar(a+Vector2(3*u,0),a+Vector2(3*u+(w-6*u)*clampf(B.hp/B.max,0.,1.)+1.,0),13*u,RED)
+		txt(BIG,a+Vector2(w*.5,-12*u),("먹통대왕" if B.k=="boss" else game.story.ZONES[maxi(0,game.story.chief_zone)].title)+("  지금이야!" if B.open>0. else ""),18,PAPER if B.open<=0. else GOLD,8)
 	# 진화 장면
 	if F.fin>0.:
 		var k=clampf(minf(F.fin*4.,(F.FIN-F.fin)*6.),0.,1.)
@@ -195,8 +302,8 @@ func partner():
 		if F.evo<.62:
 			var z=1.+maxf(0.,F.evo-.5)*6.
 			draw_set_transform(Vector2(size.x*.5,size.y*.8),-.05,Vector2.ONE*z)
-			txt(BIG,Vector2(3*u,4*u),name_+"!",56,CYAN,14)
-			txt(BIG,Vector2.ZERO,name_+"!",56,Color.WHITE,10)
+			txt(BIG,Vector2(3*u,4*u),name_+"!",(56 if name_.length()<6 else 40),CYAN,14)
+			txt(BIG,Vector2.ZERO,name_+"!",(56 if name_.length()<6 else 40),Color.WHITE,10)
 			draw_set_transform(Vector2.ZERO)
 
 func cutin():
@@ -229,6 +336,21 @@ func cutin():
 func pops():
 	# 맞은 숫자와 동네 사람 말풍선
 	var cam=game.cam
+	# 잘 듣는 공격을 머리 위에 알려 준다.
+	var shown=0
+	for f in game.fight.foes:
+		if not f.on or f.dead>0. or f.t<.8 or shown>3: continue
+		var o=game.fight.center(f)+Vector3(0,game.fight.wide(f)*1.1+.35,0)
+		if o.distance_to(game.rider.pos)>15. or cam.is_position_behind(o): continue
+		shown+=1
+		var p=cam.unproject_position(o)
+		if not heavy_(f):
+			var w=game.fight.WEAK[f.k][3]
+			txt(BIG,p,w,13,{"밟기":Color("9af07a"),"박치기":Color("ff9a7a"),"번개":CYAN,"벽으로":Color("ffd257")}[w],6)
+			if f.hp<f.max:
+				draw_rect(Rect2(p+Vector2(-20,5)*u,Vector2(40,5)*u),INK)
+				draw_rect(Rect2(p+Vector2(-19,6)*u,Vector2(38*clampf(f.hp/f.max,0.,1.),3)*u),RED)
+		elif f.open>0.: txt(BIG,p,"지금!",24+4*sin(game.t*18.),GOLD,9)
 	for p in game.pops:
 		if cam.is_position_behind(p[0]): continue
 		var o=cam.unproject_position(p[0])*size/Vector2(get_viewport_rect().size)
@@ -250,6 +372,8 @@ func pops():
 			txt(BIG,Vector2.ZERO,p[1],24,Color(p[3]),9)
 	draw_set_transform(Vector2.ZERO)
 
+func heavy_(f): return game.fight.heavy(f)
+
 func flame(p,r):
 	var a=PackedVector2Array()
 	for i in 20:
@@ -261,6 +385,16 @@ func flame(p,r):
 
 func buttons(r):
 	var s=spots()
+	# 가방: 동전과 딱지
+	var bp=s.bag[0]
+	draw_circle(bp,s.bag[1],INK)
+	draw_circle(bp,s.bag[1]-3*u,Color("ffb02a"))
+	plate(Rect2(bp+Vector2(-11,-7)*u,Vector2(22,18)*u),5*u,Color("8a4a2a"))
+	draw_arc(bp+Vector2(0,-7)*u,6*u,PI,TAU,10,Color("8a4a2a"),3*u)
+	draw_rect(Rect2(bp+Vector2(-11,0)*u,Vector2(22,2.5)*u),PAPER)
+	draw_circle(bp+Vector2(-20,34)*u,6.5*u,INK)
+	draw_circle(bp+Vector2(-20,34)*u,5*u,GOLD)
+	txt(BIG,bp+Vector2(-10,39)*u,"%d"%game.story.coins,15,PAPER,7,false)
 	for k in ["sound","home"]:
 		draw_circle(s[k][0],s[k][1],Color(INK,.8))
 		if k=="sound":
@@ -295,7 +429,17 @@ func buttons(r):
 
 func down(p,id):
 	var s=spots()
-	if game.mode=="title": return game.start()
+	if game.menu.open!="": return game.menu.press(p)
+	if game.mode=="title":
+		var D=doors()
+		if p.distance_to(s.sound[0])<s.sound[1]*1.3: return game.audio.toggle()
+		if D["name"].has_point(p):
+			game.story.who=(game.story.who+1)%8
+			game.story.save()
+			game.ghost_run.send()
+			return
+		return game.start_timed() if D.race.has_point(p) else game.start()
+	if p.distance_to(s.bag[0])<s.bag[1]*1.2: return game.menu.show_("bag")
 	for k in ["sound","home"]:
 		if p.distance_to(s[k][0])<s[k][1]*1.25:
 			if k=="sound": game.audio.toggle()
@@ -328,6 +472,7 @@ func up(id):
 	if id==look: look=-1
 
 func drag(p,id):
+	if game.menu.open!="": return
 	if id==joy:
 		var d=(p-from)/(50*u)
 		if d.length()>1.6: from=p-d.normalized()*1.6*50*u

@@ -1,9 +1,12 @@
 extends Node3D
 # 보드 타는 사람의 움직임. 땅, 비탈, 벽, 지붕을 모두 같은 방법으로 탄다: 발밑 면의 방향 n을 따라 붙는다.
 const G=24.
-const TOP=18.
+var TOP=18.
 const FAST=30.
-const JUMP=9.6
+var JUMP=9.6
+var COST=22.       # 질주에 쓰는 기운
+var fall=1.        # 떨어지는 빠르기
+var perfect=false  # 내리기 직전에 딱 맞춰 눌렀다
 var town
 var space
 var pos=Vector3(0,0,34)
@@ -325,8 +328,8 @@ func flip():
 			spirit=minf(100.,spirit+6.)
 			did.emit("trick",[["뒤집기","회오리","학날개","번개돌기"][spins%4],90])
 			did.emit("flip",0)
-	elif spirit>=22.:
-		spirit-=22.
+	elif spirit>=COST:
+		spirit-=COST
 		boost=1.25
 		var f=v.normalized() if v.length()>1. else ahead
 		v=f*maxf(v.length()+9.,24.)
@@ -349,7 +352,7 @@ func air(dt):
 			if wish.length()>.1: v+=wish*2.5
 			squash=-.7
 			did.emit("twice",0)
-	v.y-=G*dt*(.66 if hold and v.y>0. else 1.)
+	v.y-=G*dt*(.66 if hold and v.y>0. else 1.)*(fall if v.y<0. else 1.)
 	v.y=maxf(v.y,-30.)
 	var h=Vector3(v.x,0,v.z)
 	if wish.length()>.1:

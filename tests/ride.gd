@@ -118,7 +118,9 @@ func run():
 		adv(3.5)
 		ok("%s로 진화한다"%F.NAMES[n],F.stage==n and F.pals[n].visible)
 	put(Vector3(4,.1,36),Vector3.ZERO,0.,Vector2.ZERO)
-	F.kills=F.boss_due
+	for z in a.story.zones: z.free=true
+	a.story.final=true
+	a.story.later=0.
 	F.spawn_t=.5
 	ok("먹통대왕이 나온다",adv(3.,func(): return F.boss!=null))
 	F.spawn_t=1e9
@@ -132,6 +134,9 @@ func run():
 	F.power=.2
 	adv(4.)
 	ok("시간이 지나면 찌릿으로 돌아온다",F.stage==1)
+	a.story.rest=0.
+	a.story.again()
+	a.story.lv=1
 	# 사람들: 땅 위에 서 있고 벽 속에 없다
 	var lost=[]
 	for d in a.crowd.all:
