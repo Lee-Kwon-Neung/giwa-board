@@ -3,6 +3,7 @@ extends Node3D
 # 동작은 art/moves.bin (Quaternius Universal Animation Library, CC0)에서 관절 자리만 가져온 것이다.
 const Kit=preload("res://kit.gd")
 const Shapes=preload("res://shapes.gd")
+const Cast=preload("res://cast.gd")
 enum {HIP,CHEST,HEAD,AL,FL,HL,AR,FR,HR,TL,SL,OL,TR,SR,OR,SWING,COAT}
 enum J {PELVIS,SPINE,NECK,HEAD,UL,LL,WL,UR,LR,WR,HL,KL,AL,BL,HR,KR,AR,BR}
 static var clips={}
@@ -75,15 +76,13 @@ func dress(l,own=true,low=true):
 	var z="_lo" if low else ""
 	var skin=l.get("skin","ffc79c")
 	var face=int(l.get("face",4))
-	k.add("head"+z,skin,18 if l.has("lively") else 17,1.,face)
-	if not hero_: k.add("hair_"+("under" if l.has("cap") or l.has("helmet") else l.get("style","short"))+z,l.get("hair","3a3048"),10)
+	if hero_: return finish(null,own)
+	k.add("head"+z,skin,17,1.,face)
+	k.add("hair_"+("under" if l.has("cap") or l.has("helmet") else l.get("style","short"))+z,l.get("hair","3a3048"),10)
 	k.add("hand"+z,skin,0,.8)
 	if l.has("glove"): k.add("glove"+z,l.glove,0,.6)
 	var top=l.get("top","5fb8f0")
 	match l.get("wear","shirt"):
-		"hero":
-			# 솔이의 옷 한 벌
-			for q in [["hjacket",top],["hcollar",l.trim],["htrim",l.trim],["hbolt",l.trim],["tee",l.tee],["hscarf",l.scarf],["harms",skin],["hglove",l.trim],["hplate",top],["hlegs",skin],["hbaggy",pants_(l)],["hshoe",l.shoe],["htoe","ffffff"],["hsole","ffffff"]]: k.add(q[0],q[1],30 if q[0] in ["harms","hlegs"] else 29,.24 if q[0] in ["htrim","hbolt","hstripe","hplate","htoe","tee","hsole"] else .8)
 		"jacket":
 			k.add("jacket"+z,top)
 			k.add("tee"+z,l.get("tee","ffffff"))
@@ -101,11 +100,6 @@ func dress(l,own=true,low=true):
 			if l.has("hood"): k.add("hood"+z,l.hood)
 	var pants=l.get("bottom","4a5688")
 	var kind=l.get("legs","slacks")
-	if l.get("wear","")=="hero":
-		k.studio("sol")
-		k.cheeks()
-		k.turntable(0)
-		return finish(k,own)
 	if kind in ["shorts","skirt"]:
 		k.add("legs"+z,skin,0,.8)
 		k.add("sock"+z,l.get("sock","ffffff"),0,.7)
@@ -142,12 +136,15 @@ func finish(k,own):
 		apply(PackedVector3Array(B))
 		for i in 17: rests.append(Transform3D(Basis(sk.get_bone_pose_rotation(i)),sk.get_bone_pose_position(i)))
 		sk.free()
-	sk=k.puppet(rests,own)
-	body=sk.get_meta("body")
-	add_child(sk)
 	if hero_:
-		var v=Vector3.ONE
-		big={HEAD:v*1.15,SWING:v*1.15,HL:v*1.24,HR:v*1.24,OL:Vector3(1.16,1.10,1.14),OR:Vector3(1.16,1.10,1.14),TL:Vector3(.92,1,.92),TR:Vector3(.92,1,.92),SL:Vector3(.92,1,.92),SR:Vector3(.92,1,.92),HIP:Vector3(.93,1,.90),CHEST:Vector3(.96,1,.95)}
+		sk=Cast.puppet("sol",rests)
+		body=sk.get_meta("body")
+		keys=range(body.mesh.get_blend_shape_count()).map(func(i): return String(body.mesh.get_blend_shape_name(i)))
+	else:
+		sk=k.puppet(rests,own)
+		body=sk.get_meta("body")
+	add_child(sk)
+	if hero_: big={HIP:Vector3.ONE}   # 뼈 길이만 늘인다. 굵기는 몸에 이미 들어 있다.
 	apply(PackedVector3Array(B))
 	return self
 var hero_=false
@@ -200,42 +197,35 @@ func apply(j):
 		seat([OL,OR][s],a,fy,fd)
 var look=null
 
-# 살아 있는 얼굴: 카메라가 보는 각도에 맞는 그림을 고른다. 바뀌는 자리에서 깜빡거리지 않게 조금 버틴다.
-var view=0
-var drawing
-func face(cam,cell,mouth,gaze,iris=0.):
-	var H=(sk.global_transform*Transform3D(Basis(sk.get_bone_pose_rotation(HEAD)).scaled_local(big.get(HEAD,Vector3.ONE)),sk.get_bone_pose_position(HEAD))).affine_inverse()
-	var q=H*cam-Vector3(.0162,.1485,0)
-	var yaw=absf(atan2(q.z,q.x))
-	var pit=atan2(q.y,Vector2(q.x,q.z).length())
-	var k=.06
-	var want=view
-	if yaw>.98+(-k if view==2 else k): want=2
-	elif yaw>.32+(-k if view in [1,2] else k): want=1
-	elif pit>.42+(-k if view==3 else k): want=3
-	elif pit<-.30-(-k if view==4 else k): want=4
-	else: want=0
-	view=want
-	var A=[0.,.628,1.396,0.,0.][view]
-	var P=[0.,0.,0.,.524,-.489][view]
-	shade("head_in",H)
-	shade("look_from",q.normalized())
-	shade("view",view)
-	shade("slip",Vector2((sin(yaw)-sin(A))*.50,(sin(pit)-sin(P))*.46))
-	shade("cell",float(cell))
-	if hero_ and body.get_blend_shape_count()>=6:
-		Shapes.direct(body,Vector3(q.z,q.y,q.x),0)
-		if drawing==null: drawing=preload("res://cels.gd").new().bind(self,false)
-		var row=1 if cell==1 else (2 if cell==3 else (4 if cell in [5,6] else (3 if cell in [2,4,7] else (5 if mouth in [1,2,3,5,9] else 0))))
-		drawing.update_pose(sk,cam,row,sway.x*.09+sway.z*.08)
-		body.set_blend_shape_value(0,float(cell in [1,3]))
-		body.set_blend_shape_value(1,float(mouth in [2,3,5,9]))
-		body.set_blend_shape_value(2,float(cell in [2,5,8]))
-	shade("mouth",float(mouth))
-	shade("gaze",gaze)
-	shade("iris",iris)
+# 표정: 눈매와 입 번호를 얼굴이 실제로 움직이는 이름과 세기로 옮긴다.
+const EYES=[{},{"Blink":1.},{"EyeAngry":.8,"BrowAngry":1.},{"EyeJoy":1.,"BrowJoy":.7},{"EyeAngry":.6,"BrowAngry":.8,"Blink":.12},{"EyeWide":1.,"BrowUp":1.},{"Blink":.72,"BrowSad":1.},{"BrowAngry":.45,"BrowUp":.25},{"BrowAngry":.6,"EyeAngry":.35},{"EyeWide":.55,"BrowUp":.8},{"EyeWide":1.,"BrowSad":.6}]
+const LIPS=[{"Grin":.35},{"I":.55},{"Joy":.7,"A":.45},{"Joy":1.},{"Growl":1.},{"O":.9},{"Growl":.55,"Sad":.6},{"Grin":1.},{"Grin":.15},{"A":.8}]
+var act={}
+func face(_cam,cell,mouth,gaze,iris=0.):
+	if not hero_: return
+	var want={}
+	for d in [EYES[clampi(cell,0,10)],LIPS[clampi(mouth,0,9)]]: for k in d: want[k]=want.get(k,0.)+d[k]
+	if iris>0.: want["EyeWide"]=1.
+	want["LookX"]=gaze.x
+	want["LookY"]=-gaze.y
+	var eyes_shut=maxf(want.get("Blink",0.),want.get("EyeJoy",0.))
+	if eyes_shut>.9: want["EyeWide"]=0.
+	for i in keys.size():
+		var n=keys[i]
+		if n.begins_with("Fist"): continue
+		var v=want.get(n,0.)
+		# 셀 애니메이션처럼 두어 장 만에 바뀐다. 눈은 더 빠르다.
+		var now=act.get(n,0.)
+		now=v if absf(v-now)<.04 else lerpf(now,v,.75 if n in ["Blink","EyeJoy"] else .5)
+		if act.get(n,-9.)!=now: body.set_blend_shape_value(i,now)
+		act[n]=now
+var keys=[]
+func hand(i,v):
+	var n=["FistL","FistR"][i]
+	if keys.has(n): body.set_blend_shape_value(keys.find(n),v)
 
 func shade(name_,v):
-	for i in body.mesh.get_surface_count():
-		var m=body.get_surface_override_material(i)
-		if m!=null and i==0: m.set_shader_parameter(name_,v)
+	if hero_: Cast.shade(body,name_,v)
+	else:
+		var m=body.get_surface_override_material(0)
+		if m!=null: m.set_shader_parameter(name_,v)

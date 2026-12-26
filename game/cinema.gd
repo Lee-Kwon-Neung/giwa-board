@@ -410,7 +410,9 @@ func e_call(k,_dt):
 	black=0.
 	var eye=O+Vector3(.47-.35*k,1.46,1.38-.37*k)
 	look(eye,O+Vector3(0,1.34,0),36.)
+	star.look=Vector3(1.,.02,-.22).normalized()
 	hero_("cast",O,Vector3(.05,0,1),8 if k<.27 else 2,1 if k<.29 else 2,1.04,false,.42-T+k*.24)
+	star.look=null
 	if first: game.audio.voice("hero_evo",-4.)
 	white=.35*smoothstep(.81,1.,k)
 
@@ -487,6 +489,7 @@ func e_parts(k,_dt):
 		for b in order[i]:
 			var was=o.sk.get_bone_pose_scale(b)
 			o.sk.set_bone_pose_scale(b,was*maxf(.001,s*(1.+.5*sin(s*PI))))
+	o.direct()
 	o.shade("tint",Color(c.r,c.g,c.b,1.-.35*smoothstep(.7,1.,k)))
 	ribbons(1.-.8*k,h*.27,h*1.05,["ffffff","ffe14a","7ff4ff"])
 

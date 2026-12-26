@@ -124,8 +124,8 @@ var danger=0.       # 지금 누르면 딱 피한다
 var tell_t=0.
 const WEAK={"box":["stomp",2.2,.8,"밟기"],"light":["ram",2.2,.6,"박치기"],"phone":["pal",1.6,1.,"번개"],"kick":["wall",4.,.4,"벽으로"],"vend":["stomp",2.6,.4,"밟기"]}
 const KIN=[["","",""],["","번개깨비 바람","번개깨비 바위"],["","천둥깨비 폭풍","천둥깨비 태산"],["","온누리깨비 하늘","온누리깨비 대지"]]
-const EYES=[0.,.65,1.35,2.2,1.85]
-const WAIST=[0.,.55,1.,1.6,1.2]
+const EYES=[0.,.70,1.32,2.36,1.93]
+const WAIST=[0.,.40,.95,1.45,1.1]
 const HINT=3          # 온누리 진화에 필요한 딱!
 var ding=0            # 천둥깨비로 성공한 딱!
 var nap=0.            # 힘을 다 쓴 찌릿이 업혀 자는 시간
@@ -1158,17 +1158,22 @@ func freed(f,dt):
 		game.puff(center(f),5,Color("ffffff"),2.,.35)
 
 # The four contact probes affect the pose only. Physics stays with the rider.
-func stride_pose(o,dt,sp):
+func stride_pose(o,dt,sp,show):
 	if o.held: return
+	# 발이 놓이는 자리: 앞발 x, z, 뒷발 x, z, 걸음 폭, 드는 높이
+	var G=[.110,.105,.135,-.165,.105,.085] if show==1 else [.246,.20,.215,-.46,.27,.24]
 	var moving=sp if game.rider.state=="ground" else .1
-	stride=fmod(stride+dt*(5.+16.*moving),TAU)
+	if moving<.04: moving=0.
+	stride=fmod(stride+dt*((7. if show==1 else 5.)+(19. if show==1 else 15.)*moving),TAU)
+	var gallop=moving>=.63
 	for i in 4:
 		var front_leg=i<2
 		var sign_=1. if i%2 else -1.
-		var phase=stride+([0.,PI,PI,0.][i] if moving<.63 else [0.,.58,PI,PI+.58][i])
-		var reach=cos(phase)*.225*moving
-		var lift=maxf(0.,sin(phase))*.245*moving
-		var foot=Vector3((.248 if front_leg else .203)*sign_,0.,(.31 if front_leg else -.30)+reach)
+		var phase=stride+([0.,.58,PI,PI+.58][i] if gallop else [0.,PI,PI,0.][i])
+		var on=smoothstep(0.,.25,moving)
+		var reach=cos(phase)*G[4]*(.55+.6*moving)*on
+		var lift=maxf(0.,-sin(phase))*G[5]*(.6+.5*moving)*on
+		var foot=Vector3((G[0] if front_leg else G[2])*sign_,0.,(G[1] if front_leg else G[3])+reach)
 		var world=o.global_transform*foot
 		var ground=0.
 		if game.rider.state=="ground" and pal_flip<=0. and fun=="" and fin<=0.:
@@ -1176,15 +1181,28 @@ func stride_pose(o,dt,sp):
 			if hit!=null and hit.normal.y>.58: ground=clampf(hit.position.y-world.y,-.26,.26)
 		paws[i]=lerpf(paws[i],ground,1.-exp(-dt*22.))
 		var amount=lift+paws[i]
-		var angle=-reach+(-1.32*swing if front_leg else 0.)
-		if five>0. and i==0: angle-=2.2*sin(PI*clampf(five/1.2,0.,1.))
 		var bone=i+2
 		var rest=o.rest[bone]
-		var ankle=Vector3(foot.x,.04,foot.z-reach)
+		var ankle=Vector3(foot.x,.05,foot.z-reach)
+		var free=maxf(swing if front_leg else 0.,float(five>0. and i==0))
+		var fold=0.
+		var goal=ankle+Vector3(0,amount,reach)-rest
+		var leg=ankle-rest
+		if show==2:
+			# 무릎을 접어 발을 든다.
+			var long=leg.length()
+			fold=2.*acos(clampf(goal.length()/long,.62,1.))*(1. if front_leg else -1.)
+			o.bend[i]=lerpf(fold,-.5*free,free)
+			var knee=o.rest[o.JOINT.pal2[i][0]]-rest
+			leg=knee+Basis(Vector3.RIGHT,fold)*(leg-knee)
+		var turn=atan2(-goal.z,-goal.y)-atan2(-leg.z,-leg.y)
+		var angle=turn
+		if front_leg: angle-=1.32*swing
+		if five>0. and i==0: angle-=2.2*sin(PI*clampf(five/1.2,0.,1.))
 		var tilt=Vector3(angle,0,sign_*.035)
-		var stretch=Vector3(1.,clampf(1.-amount/maxf(.42,rest.y-.04),.69,1.22),1.)
-		var correction=ankle+Vector3(0,amount,reach)-rest-Basis.from_euler(tilt)*((ankle-rest)*stretch)
-		o.put(bone,correction*(1.-maxf(swing,float(five>0.))),tilt,stretch)
+		var stretch=Vector3(1.,clampf(goal.length()/maxf(leg.length(),.01),.72,1.22),1.)
+		var correction=goal-Basis.from_euler(tilt)*(leg*stretch)
+		o.put(bone,correction*(1.-free),tilt,stretch)
 
 func pal(dt):
 	var R=game.rider
@@ -1252,7 +1270,7 @@ func pal(dt):
 	if show!=2: saddle=0.
 	if show==2 and R.state=="ground" and fin<=0. and fun=="" and show_t<=0.:
 		goal.y=clampf(floor_(goal,R.pos.y),R.pos.y-.48,R.pos.y+.48)
-	if saddle>0.: goal=goal.lerp(R.pos+R.ahead*.16,saddle)
+	if saddle>0.: goal=goal.lerp(R.pos+R.ahead*.44,saddle)
 	if fin>0.:
 		var qf=1.-fin/FIN
 		goal=R.pos+cx*side*(1.6-1.*smoothstep(.3,.6,qf))+Vector3(0,1.2+1.4*smoothstep(.1,.6,qf),0)
@@ -1306,7 +1324,7 @@ func pal(dt):
 	pal_yaw=lerp_angle(pal_yaw,face,1.-exp(-real*11.))
 	H.gaze_at=center(f) if f!=null else (pal_at+Vector3(0,EYES[show],0) if glad>0. or five>0. or sin(t*.5)>.6 else null)
 	var sp=clampf(R.v.length()/18.,0.,1.)
-	o.position=pal_at+Vector3(0,sin(t*3.)*(.009 if show==1 and R.v.length()<.45 else .07)*(1.-ride_),0)
+	o.position=pal_at+Vector3(0,sin(t*3.)*(.0 if show==1 else .07)*(1.-ride_),0)
 	o.rotation=Vector3(sp*.22,pal_yaw,R.lean*-.3)
 	var happy=glad>0. or five>0. or look_back or perch>.4
 	var hop=absf(sin(t*13.))*.16*float(glad>0. and f==null)
@@ -1344,11 +1362,12 @@ func pal(dt):
 	var pull=(Basis(Vector3.UP,pal_yaw).inverse()*(vel-R.v*.6))*.05+Vector3(0,-vel.y*.02,-sp*.7)
 	ear_v+=((pull.limit_length(1.)-ear)*90.-ear_v*8.)*minf(dt,.03)
 	ear=(ear+ear_v*minf(dt,.03)).limit_length(1.4)
-	if show==2:
+	o.joy=happy or fun!="" or glad>0. or ride_>0.
+	if show<=2:
 		o.rotation.x*=.24
-		o.position.y-=sin(t*3.)*.07*(1.-ride_)
+		if show==2: o.position.y-=sin(t*3.)*.07*(1.-ride_)
 	pose_pal(o,show,sp,swing_,happy)
-	if show==2: stride_pose(o,minf(.09,maxf(dt,1./24.)),sp)
+	if show<=2 and (show==2 or (fun=="" and ride_<=0. and glad<=0. and trip<=0.)): stride_pose(o,minf(.09,maxf(dt,1./24.)),sp,show)
 	var resting=game.mode=="play" and sp<.07 and f==null and fun=="" and nap<=0. and ride_<=0.
 	sniff=move_toward(sniff,float(resting and fmod(t,8.)<1.65),dt*3.)
 	var yawn=float(resting)*smoothstep(.45,.95,cos(t*.81))
@@ -1496,11 +1515,10 @@ func copying(dt):
 	if copy_t>0.:
 		copy_t-=dt
 		if copy_t<=0.:
-			if stage==1 and copy_k<4:
+			pal_flip=1.
+			if stage==1:
 				spin_=1.
-				pal_hop=1.
 				clumsy=copy_n%6==5
-			else: pal_flip=1.
 	if clumsy and spin_<=0. and stage==1:
 		clumsy=false
 		trip=1.7
@@ -1513,6 +1531,12 @@ func fret():
 	glad=-1.
 	game.audio.voice("pal%d"%stage,-8.)
 
+# 두 발로 선 몸의 팔꿈치와 무릎
+func _limbs(o,sp,swing_,cheer,breath):
+	for i in 2:
+		o.bend[i]=-(.30+.06*breath+.75*sp+.55*cheer)*(1.-.85*absf(swing_)*float(i==1 or o.kind=="pal3"))
+		o.bend[2+i]=.12+.55*sp+(.35 if i==0 else .10)+.05*breath
+
 func pose_pal(o,show,sp,swing_,happy):
 	var w=sin(t*11.)
 	var Z=Vector3.ZERO
@@ -1523,18 +1547,18 @@ func pose_pal(o,show,sp,swing_,happy):
 		var br=sin(t*2.6)
 		puffy=lerpf(puffy,1. if game.rider.bail>0. or trip>0. or game.rider.stun>0. else 0.,.22)
 		var fat=1.+.16*puffy+.05*sin(t*38.)*puffy
-		o.put(0,Z,Vector3(.1*sp,0,.05*sin(t*1.7)),Vector3(1.02+br*.018,.96-br*.022,1.02+br*.018)*fat)
-		o.put(1,Vector3(0,.012*w,.03*sp-.10*swing_),Vector3(-.10-.45*swing_,sin(t*1.3)*.12,sin(t*2.)*.06),Vector3(1.07-w*.01,1.05+w*.012,1.07)*fat)
+		var bob=absf(sin(stride))*.035*sp
+		var m=Vector3(0,bob,0)
+		o.put(0,m,Vector3(.05*sin(stride)*sp-.10*swing_,.05*sin(t*1.7),0),Vector3(1.+br*.012,1.-br*.014,1.+br*.012)*fat)
+		o.put(1,m+Vector3(0,.010*w*sp,.04*sp+.05*swing_),Vector3(-.06*sp-.30*swing_-.12*cheer,sin(t*1.3)*.10,sin(t*2.)*.05),Vector3.ONE*(1.+.04*puffy))
 		for i in 2:
 			var s=1. if i else -1.
-			o.put(2+i,Z,Vector3(-.3*sp-2.2*swing_-2.4*maxf(up*float(i==0),cheer*.9),0,s*(.045+.48*sp+.055*sin(t*7.+i)+.9*sin(spin_*PI))),Vector3.ONE*1.04)
-			o.put(8+i,Z,Vector3(e.z*1.1+.1*w*.4,0,s*(.10*sin(t*2.6+i)+.35*cheer-e.y*.5)-e.x*.8))
-		for i in 2: o.put(4+i)
-		o.put(6,Z,Vector3(.15-e.z*.45,sin(t*(5.+13.*float(happy)))*(.3+.45*cheer)-e.x*.5,0))
-		var se=1.-spin_
-		var sr=smoothstep(.05,.85,se) if spin_>0. else 0.
-		o.put(7,Vector3(0,-.16*sin(spin_*PI),0),Vector3(-.12*sp+.5*pal_hop*sin(pal_hop*PI),TAU*float(copy_k in [1,3])*sr,TAU*float(copy_k!=1)*sr*(-1. if copy_k==2 else 1.)))
-		o.put(10,Z,Vector3(.05*w,0,0))
+			o.put(2+i,m,Vector3(-1.5*swing_-1.9*up*float(i==0)-.55*cheer*(.6+.4*sin(t*14.+i*PI)),0,s*(.03+.10*cheer)))
+			o.put(4+i,m,Vector3(.10*cheer,0,s*.03))
+			o.put(8+i,m,Vector3(e.z*.9+.05*w*sp,0,s*(.08*sin(t*2.6+i)+.22*cheer-e.y*.4)-e.x*.6))
+		o.put(6,m,Vector3(.10-e.z*.4,sin(t*(5.+13.*float(happy)))*(.3+.45*cheer)-e.x*.5,0))
+		o.put(7,m,Vector3(.10+.30*(1.-sp)+.12*sin(t*9.)-e.y*.3,sin(t*6.)*.18-e.x*.4,0))
+		o.put(10,m)
 	elif show==2:
 		o.put(0,Vector3(0,.012*w,0),Vector3(.22*sp+.35*swing_,.5*sin(swing*PI),0))
 		o.put(1,Vector3(0,.012*w,.05*sp),Vector3(-.2*sp,sin(t*1.1)*.12,0))
@@ -1550,6 +1574,7 @@ func pose_pal(o,show,sp,swing_,happy):
 		var br=sin(t*2.2)
 		var m=Vector3(0,.02*br,0)
 		var fast_=game.story.kin!=2
+		_limbs(o,sp,swing_,cheer,br)
 		o.put(0,m,Vector3(.30*sp+.45*swing_,.55*sin(swing*PI),0),Vector3(1.+.010*br,1.,1.+.010*br))
 		o.put(1,m+Vector3(0,0,.05*sp),Vector3(-.26*sp-.10*swing_,sin(t*.9)*.12,0))
 		for i in 2:
@@ -1571,6 +1596,7 @@ func pose_pal(o,show,sp,swing_,happy):
 		var m=Vector3(0,.05*flap,0)
 		o.put(0,m,Vector3(.25*sp,.0,0),Vector3(1.+.012*w,1.,1.+.012*w))
 		o.put(1,m+Vector3(0,0,.06*sp),Vector3(-.22*sp-.15*swing_,sin(t*1.1)*.12,0))
+		_limbs(o,sp,swing_,cheer,flap)
 		for i in 2: o.put(2+i,m,Vector3(.25*sp-2.5*swing_-2.5*maxf(up*float(i==0),cheer),0,(1. if i else -1.)*(.10+.08*flap+.25*cheer)))
 		for i in 2: o.put(4+i,m,Vector3((.45*sp+.08)*(1. if i else .3)+.12*sin(t*3.+i*2.),0,(1. if i else -1.)*.05))
 		o.put(6,m,Vector3(0,sin(t*4.)*.3,0))

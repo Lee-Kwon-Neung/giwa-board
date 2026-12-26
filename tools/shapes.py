@@ -98,6 +98,9 @@ k_free=lambda m: int(m.get('k',0))!=9
 # 이름: (목의 자리, 배율, 머리에 딸린 뼈)
 BIGHEAD={'pal2':((0,1.18,.0),1.26,(1,8,9,10)),'pal3':((0,2.02,.02),1.24,(1,10,11,12)),'pal4':((0,1.66,.0),1.22,(1,9,10,11,12))}
 def part(name,f,lo,hi,h,tris,bones,soft=.03,uv=None,wf=None,small=None,**meta):
+    # 솔이와 파트너의 몸은 tools/cast가 만든다.
+    if name.startswith('pal') or name in ('hjacket', 'hroll', 'hcollar', 'htrim', 'hbolt', 'hscarf', 'harms', 'hglove', 'hplate', 'hbaggy', 'hhem', 'hstripe', 'hlegs', 'hshoe', 'htoe', 'hsole', 'hair_hero', 'streak'): return
+   
     beast='/' in name; pal=name[:3]=='pal' and k_free(meta); person=not beast and not name.startswith('head')
     big=max(np.array(hi)-np.array(lo)); crease=uv is None and (pal and big>.5 or name in ('jacket','cargo','tee','hood','hjacket','hbaggy'))
     v,n,t=mesh(f,lo,hi,h,tris,(.040 if person else min(.09,.035*big)) if (person or pal) else 0.,crease); b,w=weights(v,bones,soft)

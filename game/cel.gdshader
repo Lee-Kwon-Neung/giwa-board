@@ -8,18 +8,9 @@ uniform vec2 fracture=vec2(0.);
 uniform float flash = 0.0;          // 맞았을 때 하얗게
 uniform vec4 tint = vec4(1.0, 1.0, 1.0, 0.0); // a만큼 이 색으로
 uniform float cell = 0.0;           // 표정 칸 더하기
-uniform sampler2D faces : filter_linear_mipmap;
-uniform sampler2D drawn : filter_linear_mipmap;   // 주인공: 각도별로 그린 얼굴
-uniform mat4 head_in = mat4(1.0);   // 세상에서 머리 안으로
-uniform vec3 look_from = vec3(1.0, 0.0, 0.0); // 머리 안에서 본 카메라 쪽
-uniform int view = 0;               // 0 앞 1 비스듬히 2 옆 3 위에서 4 아래에서
-uniform vec2 slip = vec2(0.0);      // 그려 둔 각도와 실제 각도의 차이
-uniform float mouth = 0.0;
 uniform float actor = 0.0;          // 인물: 그림자를 깔끔한 두 톤으로
 uniform float shaded = 0.0;         // 인물이 통째로 그늘에 든 정도
-uniform float iris = 0.0;           // 1이면 작은 눈동자
 uniform vec2 turn = vec2(0.0);      // 카메라가 보는 각도에 맞춰 얼굴을 당긴다
-uniform vec2 gaze = vec2(0.0);      // 눈동자가 보는 쪽 -1~1
 uniform vec4 rim = vec4(0.0);       // 둘레에 비치는 네온: 색과 세기
 uniform vec3 rim_at = vec3(0.0);
 uniform float stain = 0.0;          // 검은 신호에 물든 정도
@@ -42,15 +33,11 @@ varying float kind;
 varying vec3 wp;
 float hash(vec2 p){ p = fract(p*vec2(0.1031, 0.1030)); p += dot(p, p.yx+33.33); return fract((p.x+p.y)*p.x*7.13+p.y); }
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
-uniform bool use_cel=false;
-varying float hidden_part;
 void vertex(){
-	hidden_part=float(use_cel && UV2.y < -100.);
  kind = floor(COLOR.a*32.0+0.5); if(clean > 0.5 && kind < 23.5){ VERTEX = vec3(0.0); } wp = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; }
 float ink(float d, float px, float w){ return (1.0-smoothstep(px*w*0.5, px*w*0.5+px, d))*clamp(0.09/px, 0.0, 1.0); }
 float rect(vec2 p, vec2 a, vec2 b, float px){ vec2 q = min(p-a, b-p); return smoothstep(-px*0.5, px*0.5, min(q.x, q.y)); }
 void fragment(){
-	if(hidden_part>.5) discard;
 
 	vec3 c = COLOR.rgb; vec2 u = UV; vec2 fw = fwidth(UV)+1e-5; float px = max(fw.x, fw.y);
 	float line = 0.0; vec3 glow = vec3(0.0); int k = int(kind+0.5); float near = clamp(0.035/px, 0.0, 1.0); bool crease = true; vec3 face_n = vec3(0.0); float has_n = 0.0; float away = length(wp-CAMERA_POSITION_WORLD);
@@ -88,11 +75,6 @@ void fragment(){
 		float n = noise(u*2.6)*0.6+noise(u*6.5+4.0)*0.4; float q2 = clamp(0.14/px,0.0,1.0); c = mix(c, c*vec3(0.66,0.78,0.82), step(n,0.40)*q2); c = mix(c, min(c*vec3(1.30,1.22,0.98),vec3(1.0)), step(0.60,n)*q2); c = mix(c, min(c*vec3(1.25,1.2,1.0),vec3(1.0)), step(0.74,n)*q2); crease = false;
 	} else if(k == 10){ // 머리카락: 윤기 띠와 결
 		vec3 vn2 = normalize((INV_VIEW_MATRIX*vec4(NORMAL,0.0)).xyz); float zig = 0.05*sin(atan(vn2.x,vn2.z)*17.0)+0.03*sin(atan(vn2.x,vn2.z)*31.0); float band = step(abs(vn2.y-0.50+zig), 0.075); c = mix(c, min(c*1.12+vec3(0.20,0.17,0.15), vec3(1.0)), band); c = mix(c, c*vec3(0.80,0.72,0.86), step(vn2.y+zig, -0.35)); crease = false;
-		if(UV2.x < -0.5){ // 앞머리에 가려도 눈매는 비쳐 보인다
-			vec3 q = (head_in*vec4(wp,1.0)).xyz-vec3(0.0162,0.1485,0.0); float m = look_from.z < 0.0 ? -1.0 : 1.0; vec3 e = normalize(look_from); vec3 sx = normalize(vec3(-e.z, 0.0, e.x)); vec3 ty = cross(sx, e);
-			vec2 h = vec2(dot(q,sx)/0.158*m+slip.x, dot(q,ty)/0.162+slip.y); vec2 f = vec2(0.5+h.x*0.49, 0.5-h.y*0.49); vec2 eo = view == 0 ? vec2(0.08,0.10) : (view == 1 ? vec2(-0.13,0.10) : (view == 2 ? vec2(-0.16,0.10) : (view == 3 ? vec2(0.08,0.21) : vec2(0.08,-0.02)))); vec2 a = (f-eo)/vec2(0.84,0.642);
-			if(look_from.x > -0.2 && dot(q,e) > 0.06 && length(h) < 0.93 && a.x > 0.01 && a.x < 0.99 && a.y > 0.01 && a.y < 0.99){ float n = float(view)*11.0+cell; vec4 t = texture(drawn, (vec2(mod(n,6.0)*340.0, floor(n/6.0+0.01)*208.0)+a*vec2(340.0,208.0))/vec2(2048.0,2816.0)); float n2 = 55.0+float(view)*2.0+iris; vec4 y = texture(drawn, (vec2(mod(n2,6.0)*340.0, floor(n2/6.0+0.01)*208.0)+clamp(a-gaze*vec2(0.036*m,0.034),0.01,0.99)*vec2(340.0,208.0))/vec2(2048.0,2816.0));
-				float white = smoothstep(0.62, 0.74, min(t.r, min(t.g, t.b)))*step(0.5, t.a); vec3 z = mix(t.rgb, y.rgb, y.a*white); c = mix(c, mix(c, z, 0.80), t.a); } }
 	} else if(k == 9){ glow = c; crease = false;
 	} else if(k == 12){ vec2 q = u/vec2(3.0, 1.6); line = max(ink(min(fract(q.x),1.0-fract(q.x))*3.0, fw.x, 1.2), ink(min(fract(q.y),1.0-fract(q.y))*1.6, fw.y, 1.2))*0.6;
 	} else if(k == 13){ // 보도블록
@@ -100,24 +82,6 @@ void fragment(){
 	} else if(k == 15){ vec4 t = texture(atlas, u); c = t.rgb; glow = t.rgb*0.82*lamp; px = 0.02;
 	} else if(k == 17){ // 얼굴: 살색 위에 표정
 		if(UV2.y > 0.12 && u.x > 0.02 && u.x < 0.98 && u.y > 0.02 && u.y < 0.98){ float i = UV2.x+cell; if(cell < 0.5 && UV2.x > 3.5){ i += step(0.965, fract(TIME*0.27+UV2.x*0.37)); } vec4 t = texture(atlas, (vec2(mod(i, 8.0), floor(i/8.0))+u)*256.0/vec2(2048.0,1536.0)); c = mix(c, t.rgb, t.a); glow = t.rgb*t.a*0.12; } crease = false;
-	} else if(k == 18 && UV2.x < 99.0){ // 주인공 얼굴: 보는 각도에 맞는 그림을 골라 카메라 쪽에서 붙인다
-		vec3 q = (head_in*vec4(wp,1.0)).xyz-vec3(0.0162,0.1485,0.0); float m = look_from.z < 0.0 ? -1.0 : 1.0; vec3 e = normalize(look_from); vec3 sx = normalize(vec3(-e.z, 0.0, e.x)); vec3 ty = cross(sx, e);
-		vec2 h = vec2(dot(q,sx)/0.158*m+slip.x, dot(q,ty)/0.162+slip.y); vec2 f = vec2(0.5+h.x*0.49, 0.5-h.y*0.49); float seen = step(-0.45, look_from.x)*step(0.0, dot(q,e));
-		face_n = normalize((inverse(head_in)*vec4(q.x*0.75+0.03, q.y*0.22, q.z, 0.0)).xyz); has_n = 1.0;
-		if(h.y > 0.33+0.10*abs(fract(h.x*2.3+0.2)-0.5) && look_from.x > -0.3){ c *= vec3(0.93,0.76,0.78); }
-		vec2 eo = view == 0 ? vec2(0.08,0.10) : (view == 1 ? vec2(-0.13,0.10) : (view == 2 ? vec2(-0.16,0.10) : (view == 3 ? vec2(0.08,0.21) : vec2(0.08,-0.02)))); vec2 mo = view == 0 ? vec2(0.16,0.60) : (view == 1 ? vec2(-0.08,0.60) : (view == 2 ? vec2(-0.22,0.60) : (view == 3 ? vec2(0.16,0.69) : vec2(0.16,0.48))));
-		vec2 a = (f-eo)/vec2(0.84,0.642); vec2 b = (f-mo)/vec2(0.68,0.33); vec2 g = a-gaze*vec2(0.036*m,0.034);
-		if(seen > 0.5){
-			if(b.x > 0.02 && b.x < 0.98 && b.y > 0.02 && b.y < 0.98){ float n = float(view)*10.0+mouth; vec4 t = texture(drawn, (vec2(mod(n,12.0)*170.0, 2288.0+floor(n/12.0+0.01)*96.0)+b*vec2(170.0,96.0))/vec2(2048.0,2816.0)); c = mix(c, t.rgb, t.a); }
-			if(a.x > 0.01 && a.x < 0.99 && a.y > 0.01 && a.y < 0.99){ float n = float(view)*11.0+cell; vec4 t = texture(drawn, (vec2(mod(n,6.0)*340.0, floor(n/6.0+0.01)*208.0)+a*vec2(340.0,208.0))/vec2(2048.0,2816.0));
-				float n2 = 55.0+float(view)*2.0+iris; vec4 y = texture(drawn, (vec2(mod(n2,6.0)*340.0, floor(n2/6.0+0.01)*208.0)+clamp(g,0.01,0.99)*vec2(340.0,208.0))/vec2(2048.0,2816.0));
-				float white = smoothstep(0.62, 0.74, min(t.r, min(t.g, t.b)))*step(0.5, t.a)*step(abs(a.y-(view == 3 ? 0.60 : (view == 4 ? 0.62 : 0.61))), 0.32); c = mix(c, t.rgb, t.a); c = mix(c, y.rgb, y.a*white); glow = c*t.a*0.10*white; }
-		} crease = false;
-	} else if(k == 18){ // 파트너 얼굴
-		if(UV2.y > 0.10 && u.x > 0.01 && u.x < 0.99 && u.y > 0.01 && u.y < 0.99){
-			float b = floor(UV2.x-99.5); float i = b+cell; float ii = 16.0+floor(b/4.0); vec2 z = vec2(256.0/2048.0, 256.0/768.0);
-			vec4 t = texture(faces, (vec2(mod(i, 8.0), floor(i/8.0))+u)*z); vec2 g = u-gaze*vec2(0.030, 0.026); vec4 e = texture(faces, (vec2(mod(ii, 8.0), floor(ii/8.0))+clamp(g, 0.01, 0.99))*z);
-			float white = smoothstep(0.70, 0.80, min(t.r, min(t.g, t.b)))*step(0.5, t.a)*step(u.y, 0.66); c = mix(c, t.rgb, t.a); c = mix(c, e.rgb, e.a*white); glow = c*t.a*0.10*white; } crease = false;
 	} else if(k == 27){ c=mix(c,c*vec3(1.0,0.87,0.72),0.19); crease=false;
 	} else if(k == 24 || k == 25){ // 물든 동네 물건
 		float a = noise(u*5.0+3.0)*0.65+noise(u*13.0)*0.35; float m = step(a, stain*0.62); float e2 = step(a, stain*0.62+0.05)*step(0.01, stain); if(k == 25){ glow = c*0.75; }

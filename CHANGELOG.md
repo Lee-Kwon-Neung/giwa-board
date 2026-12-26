@@ -108,3 +108,10 @@
 - 평상시 얼굴이 설정화와 달라 보이는 문제를 줄이기 위해 tools/acting.cjs에서 솔이와 찌릿의 얼굴을 그렸다. game/cels.gd와 셰이더, shapes, doll, beast에서 방향과 표정을 뼈에 연결했다. Blender의 tools/thunder.py와 game/art/thunder.bin에서 발, 꼬리와 의상을 정리했다.
 - game/hero.gd, fight.gd, main.gd에서 휴식과 질주 자세의 박자를 분리하고 고글 손질, 앞질러 기다리기와 보드 동승 동작을 추가했다. 골목과 교감 카메라, 배경의 선·명암과 시간별 색, 접지 그림자, hud.gd 상태창과 터치 버튼을 다듬었다.
 - tests/thunder.gd와 design/model*.png, README, PATCH_NOTES, DEV_STATUS에 재현과 검토 자료를 남겼다.
+
+## 2.2 · 진짜로 달리는 두 사람 (2026-12-26)
+
+- 얼굴 그림과 몸이 따로 놀고 인형처럼 보인다는 의견에 따라 솔이와 파트너 네 단계를 이음새 없는 몸으로 새로 만들었다(tools/cast, game/cast.gd, game/art/cast.bin, cast_*.png). 표정은 얼굴이 실제로 움직인다.
+- 둥글게 고른 방향으로 그림자를 두 단계로 단순하게 만들고, 펜선을 따로 부풀린다(game/storm.gdshader, storm_ink.gdshader).
+- hero.gd의 보드 자세와 손, 목도리, fight.gd의 네 발 걸음과 팔꿈치, 무릎, 말타기 자세를 고쳤다. 솔이의 고글을 헤드폰으로 바꿨다.
+- 쓰지 않게 된 머리 그림, thunder.bin과 그 도구를 뺐다. cel.gdshader의 인물 얼굴 갈래도 지웠다. tests/thunder.gd는 새 얼굴과 관절에 맞게 고쳤다.

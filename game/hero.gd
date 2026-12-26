@@ -20,6 +20,7 @@ var blink=1.
 var foot_height=[0.,0.]
 var foot_slope=[Vector3.UP,Vector3.UP]
 var mount=0.
+var fists=[.4,.4]
 var glance=0.
 var shout=0.
 var act=""        # 상체에 섞는 동작
@@ -75,7 +76,7 @@ func _ready():
 	rig.add_child(doll)
 	doll.dress(LOOK,true,false)
 	# 길게 휘날리는 빨간 목도리
-	for q in [[Vector3(-.115,.385,.045),.060,13,"f03a30",.085],[Vector3(-.115,.385,-.035),.052,11,"d92a2a",.080]]:
+	for q in [[Vector3(-.115,.385,.045),.060,13,"e0303a",.085],[Vector3(-.115,.385,-.035),.052,11,"cf2834",.080]]:
 		var m=MeshInstance3D.new()
 		m.mesh=ImmediateMesh.new()
 		m.top_level=true
@@ -87,8 +88,10 @@ func _ready():
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		mat.albedo_color=Color(q[3])
 		var edge=mat.duplicate()
-		edge.albedo_color=Color("120b20")
-		ribbons.append({"m":m,"at":q[0],"w":q[1],"pts":a,"old":a.duplicate(),"mat":mat,"edge":edge,"l":q[4],"fresh":true})
+		edge.albedo_color=Color("3a0914")
+		var dark=mat.duplicate()
+		dark.albedo_color=Color("a01a2c")
+		ribbons.append({"m":m,"at":q[0],"w":q[1],"pts":a,"old":a.duplicate(),"mat":mat,"edge":edge,"dark":dark,"l":q[4],"fresh":true})
 
 const MOODS=[[0,0],[7,0],[0,7],[3,0],[8,0],[0,8],[7,9],[9,5],[0,3],[8,7],[3,7],[10,8]]
 func play(n,at=0.):
@@ -218,7 +221,8 @@ func pose(dt,r):
 	# --- 몸이 보는 쪽
 	facing=lerpf(facing,1. if push>=0. else (.75 if r.boost>0. else (.95 if gk==3 else (.50 if air else (.62 if o_>.3 else .34+.22*fast)))),1.-exp(-dt*9.))
 	var fy=facing*PI*.42+turn*(.30 if r.slide>.3 else .45)-ls*.30
-	var B=Basis(Vector3.UP,fy+accent_pose.z*.34)
+	fy=lerpf(fy,PI*.5,mount)
+	var B=Basis(Vector3.UP,fy+accent_pose.z*.34*(1.-mount))
 	var fr=B*Vector3(1,0,0)
 	var cr0=B*Vector3(0,0,1)
 	var toe_side=clampf(tip,-1.,1.)
@@ -258,7 +262,7 @@ func pose(dt,r):
 		var z=-1. if i==0 else 1.
 		var u=j[[J.UL,J.UR][i]]
 		var sway_=.03*sin(t*(2.1+.7*i)+i*2.)+.05*fast*sin(t*5.+i*1.7)
-		var g=fr*.12+cr*z*(.32+.05*fast)+Vector3(0,-.22+low*.34+sway_,0)
+		var g=(fr*(.16+.05*sin(t*1.3))-cr*(.27+.05*fast)+Vector3(0,-.17+low*.22+sway_,0)) if i==0 else (cr*(.20+.05*fast)-fr*(.13+.05*fast)+Vector3(0,-.25+low*.20-sway_,0))
 		var grab=null
 		if push>=0.:
 			var ph=sin(push*TAU-.5+(0. if i==0 else PI))
@@ -437,7 +441,7 @@ func pose(dt,r):
 		for i in 2:
 			var hip=j[[J.HL,J.HR][i]]
 			var side_sign=1. if i==1 else -1.
-			var legs=knee(hip,hip+Vector3(side_sign*.21,-.44,.03),L.thigh,L.shin,Vector3(side_sign*.35,0,-1))
+			var legs=knee(hip,hip+Vector3(side_sign*.31,-.40,.03),L.thigh,L.shin,Vector3(side_sign*.35,0,-1))
 			for idx in 3:
 				var joint=[[J.KL,J.AL,J.BL],[J.KR,J.AR,J.BR]][i][idx]
 				j[joint]=j[joint].lerp(legs[mini(idx,1)]+(Vector3.FORWARD*.13 if idx==2 else Vector3.ZERO),mount)
@@ -468,6 +472,14 @@ func pose(dt,r):
 			doll.look=doll.look.slerp(toward.normalized(),.24)
 	elif sp>5. and not air and not fell and gaze_at!=null:
 		doll.look=doll.look.slerp((global_transform.affine_inverse()*gaze_at-j[J.HEAD]).normalized(),.32*smoothstep(.45,.9,sin(t*1.4)))
+	# 손: 힘을 줄 때 쥐고, 균형을 잡을 때 편다.
+	for i in 2:
+		var grip=.38
+		if push>=0. or r.boost>0. or point>0. or shout>0. or fast>.72 and not air: grip=1.
+		elif (air and kind>=0) or man>0. or rail or wob>0. or fell or touch!=null: grip=.08
+		if o_>.2 and i==0: grip=.55
+		fists[i]=lerpf(fists[i],grip,1.-exp(-dt*20.))
+		doll.hand(i,fists[i])
 	doll.apply(j)
 	if stand or front:
 		var neck=doll.sk.get_bone_pose_rotation(Doll.HEAD)
@@ -643,7 +655,7 @@ func flutter(dt,cam,vel):
 				r.old[i]=pts[i]
 			r.fresh=false
 		pts[0]=a
-		var blow=-vel*.42+global_basis.x*(1.55+sin(3.2*t))+Vector3(sin(t*7.),.4+sin(t*6.3)*1.2,cos(t*6.1))*(1.+vel.length()*.13)
+		var blow=-vel*.42-hip_at.basis.x.normalized()*(1.7+sin(3.2*t))+hip_at.basis.z.normalized()*(.9*sin(1.7*t+r.w*60.))+Vector3(sin(t*7.),.4+sin(t*6.3)*1.2,cos(t*6.1))*(1.+vel.length()*.13)
 		for i in range(1,pts.size()):
 			var q=pts[i]
 			pts[i]=q+(q-r.old[i])*.86+(blow+Vector3(0,-6.,0))*dt*dt*7.
@@ -655,21 +667,29 @@ func flutter(dt,cam,vel):
 				pts[i]=pts[i-1]+d.normalized()*r.l if d.length()>.0001 else pts[i-1]-Vector3(0,r.l,0)
 		var im=r.m.mesh
 		im.clear_surfaces()
-		for pass_ in 2:
-			im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP,r.edge if pass_==0 else r.mat)
+		for pass_ in 3:
+			im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP,[r.edge,r.mat,r.dark][pass_])
 			for i in pts.size():
 				var d=(pts[mini(i+1,pts.size()-1)]-pts[maxi(i-1,0)]).normalized()
 				var side=d.cross((cam-pts[i]).normalized()).normalized()
-				var w=r.w*(1.+.16*sin(i*PI/pts.size()))*(1.-.62*smoothstep(.71,1.,float(i)/(pts.size()-1)))+(.013 if pass_==0 else 0.)
+				var w=r.w*(1.+.16*sin(i*PI/pts.size()))*(1.-.62*smoothstep(.71,1.,float(i)/(pts.size()-1)))+(.008 if pass_==0 else 0.)
 				var back=(pts[i]-cam).normalized()*(.012 if pass_==0 else 0.)
-				var e=d*(.013 if pass_==0 and i==pts.size()-1 else 0.)
+				var e=d*(.008 if pass_==0 and i==pts.size()-1 else 0.)
+				if pass_==2:
+					# 접힌 쪽의 그늘: 물결을 따라 폭이 바뀐다.
+					var u=float(i)/(pts.size()-1)
+					var cut=clampf(.15+.75*sin(u*7.-t*5.+r.w*90.),-.55,.95)
+					back=(cam-pts[i]).normalized()*.006
+					im.surface_add_vertex(pts[i]+side*w*cut+back)
+					im.surface_add_vertex(pts[i]-side*w*.985+back)
+					continue
 				im.surface_add_vertex(pts[i]+side*w+back+e)
 				im.surface_add_vertex(pts[i]-side*w+back+e)
 			im.surface_end()
 
 # 잔상: 지금 자세를 한 가지 색으로 찍어 둔다.
 func ghost(col):
-	var sk=Doll.Shapes.new().puppet(Doll.rests,true,doll.body.mesh)
+	var sk=Doll.Cast.puppet("sol",Doll.rests)
 	sk.top_level=true
 	add_child(sk)
 	var m=sk.get_meta("body")
@@ -678,9 +698,6 @@ func ghost(col):
 	fade.shader=preload("res://afterglow.gdshader")
 	fade.set_shader_parameter("paint",Color(col))
 	m.set_surface_override_material(0,fade)
-	var hide_shell=ShaderMaterial.new()
-	hide_shell.shader=fade.shader
-	m.set_surface_override_material(1,hide_shell)
 	sk.visible=false
 	return {"o":sk,"age":9.,"fade":fade}
 func stamp(g):

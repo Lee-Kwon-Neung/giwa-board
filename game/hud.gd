@@ -19,7 +19,6 @@ var look_at_=Vector2.ZERO
 var hold={}      # 손가락 -> 단추
 var seen_touch=false
 var touched_at=-10.
-const PARTNER_FACE=preload("res://art/jjirrit_acting.png")
 
 func _ready():
 	var f_=BIG
@@ -338,7 +337,10 @@ func portrait(rect,id,zoom=1.):
 	var cut=v
 	if rect.size.aspect()>1.: cut.y=v.x/rect.size.aspect()
 	else: cut.x=v.y*rect.size.aspect()
-	draw_texture_rect_region(PORTRAITS,rect,Rect2(start+(v-cut)*.5,cut))
+	var at=start+(v-cut)*.5
+	# 납작하게 자를 때는 눈이 가운데 오게 한다.
+	if rect.size.aspect()>1.4: at.y=tile.y*cell.y+clampf(cell.y*[.43,.44,.27,.31][id-1]-cut.y*.5,0.,cell.y-cut.y)
+	draw_texture_rect_region(PORTRAITS,rect,Rect2(at,cut))
 
 func meter(x,y,w,h,pct,tone):
 	var v=Vector2(x,y)*u
@@ -355,7 +357,7 @@ func device():
 		var chip=Rect2(14*u,14*u,142*u,54*u)
 		plate(Rect2(chip.position+Vector2(0,2*u),chip.size),23*u,Color(INK,.28))
 		plate(chip,23*u,Color(Color("fff5da"),.94))
-		draw_texture_rect_region(PARTNER_FACE,Rect2(16*u,16*u,50*u,50*u),Rect2(0,192*(2 if f.glad>0. else 0),192,192))
+		portrait(Rect2(18*u,18*u,46*u,46*u),1,1.02+.05*float(f.glad>0.))
 		txt(BIG,Vector2(68,35)*u,f.title(),15,INK,0,false)
 		txt(BIG,Vector2(105,35)*u,"Lv.%d"%game.story.lv,12,Color("835335"),0,false)
 		meter(68,41,76,5,game.rider.spirit/100.,Color("52b9bf"))

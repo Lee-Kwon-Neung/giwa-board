@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://beaxn7sicmbp4"
-path="res://.godot/imported/jjirrit_acting.png-328de2b71a3140266088959104e2ca52.ctex"
+uid="uid://dr6ymtgr846xx"
+path="res://.godot/imported/cast_pal3.png-ecc5ed06e268100da7068bab5bc4df5f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/jjirrit_acting.png"
-dest_files=["res://.godot/imported/jjirrit_acting.png-328de2b71a3140266088959104e2ca52.ctex"]
+source_file="res://art/cast_pal3.png"
+dest_files=["res://.godot/imported/cast_pal3.png-ecc5ed06e268100da7068bab5bc4df5f.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

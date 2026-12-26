@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cbl1f6n565dqx"
-path="res://.godot/imported/sol_acting.png-113d836c801d3d044d93e054183ea6c4.ctex"
+uid="uid://cpde227ujyjqw"
+path="res://.godot/imported/cast_pal1.png-b28e41e89e580e5ae7b98ad8a4f10d02.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/sol_acting.png"
-dest_files=["res://.godot/imported/sol_acting.png-113d836c801d3d044d93e054183ea6c4.ctex"]
+source_file="res://art/cast_pal1.png"
+dest_files=["res://.godot/imported/cast_pal1.png-b28e41e89e580e5ae7b98ad8a4f10d02.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

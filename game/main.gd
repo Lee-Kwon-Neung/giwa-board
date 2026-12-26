@@ -4,7 +4,7 @@ const Town=preload("res://town.gd")
 const Rider=preload("res://rider.gd")
 const Hero=preload("res://hero.gd")
 const Kit=preload("res://kit.gd")
-const VERSION="v2.1"
+const VERSION="v2.2"
 var town
 var rider
 var hero
@@ -614,8 +614,7 @@ func step(real):
 	watch(real,delta)
 	fight.pals[fight.stage].direct(cam_at,fight.stage)
 	var wash=Vector3(1.,.997,.978)*when.x+Vector3(1.,.913,.86)*when.y+Vector3(.86,.91,1.)*when.z
-	for actor in [hero.doll,fight.pals[fight.stage]]:
-		if actor.drawing: actor.drawing.mat.set_shader_parameter("light_tint",wash)
+	for actor in [hero.doll,fight.pals[fight.stage]]: actor.shade("wash",wash)
 	tally(real)
 	draw_fx(delta)
 	neon(delta)
@@ -817,7 +816,7 @@ func place(delta):
 		hero.rotate_object_local(Vector3.UP,wrapf(aim-.8,-PI,PI)*smoothstep(0.,1.,hero.glance))
 	hero.mount=fight.saddle
 	if hero.mount>.001:
-		hero.position+=Vector3.UP*hero.mount*(.48+.046*sin(fight.t*11.))
+		hero.position+=Vector3.UP*hero.mount*(.80+.046*sin(fight.t*11.))
 	hero.board.visible=hero.mount<.35
 	# Change the drawing cadence, never the physics or follow camera.
 	var period=acting_period()
@@ -848,6 +847,7 @@ func place(delta):
 	shade_now=move_toward(shade_now,shady*.7,delta*6.)
 	for o in [hero.doll]+fight.pals.slice(1):
 		o.shade("shaded",shade_now)
+		o.shade("lamp",Kit.CEL.get_shader_parameter("lamp"))
 		# 해를 등지면 머리카락과 어깨 가장자리가 빛난다.
 		o.shade("back_to",sun.global_basis.z)
 		o.shade("back_c",Vector3(1.,.93,.74)*.55*when.x+Vector3(1.,.66,.36)*.95*when.y+Vector3(.60,.74,1.)*.55*when.z)

@@ -8,10 +8,7 @@ uniform vec3 far_tone = vec3(0.6, 0.7, 0.8);
 varying float away;
 uniform float clean = 0.0;          // 1이면 먹물 몸은 그리지 않는다
 uniform vec4 tone : source_color = vec4(0.115, 0.128, 0.235, 1.0);
-uniform bool use_cel=false;
-varying float hidden_part;
 void vertex(){
-	hidden_part=float(use_cel && COLOR.b>.5);
 
 	if(clean > 0.5 && COLOR.g > 0.5){ VERTEX = vec3(0.0); }
 	vec4 v = MODELVIEW_MATRIX*vec4(VERTEX, 1.0); float d = -v.z; away = d;
@@ -20,5 +17,4 @@ void vertex(){
 	v.xyz += normalize(mat3(MODELVIEW_MATRIX)*NORMAL)*w; POSITION = PROJECTION_MATRIX*v;
 }
 void fragment(){
-	if(hidden_part>.5) discard;
  ALBEDO = mix(mix(tone.rgb,vec3(.32,.32,.44),.49*(1.-calli)), far_tone, (1.0-calli)*.93*smoothstep(8., 60., away)); }

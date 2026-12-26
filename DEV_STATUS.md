@@ -1,6 +1,14 @@
 # 개발 현황
 
-## 지금 상태 (2026-12-26, v2.1)
+## 지금 상태 (2026-12-26, v2.2, Claude)
+
+- 솔이와 파트너 네 단계의 몸, 얼굴, 색칠을 모두 새로 만들었다. 만드는 법과 파일은 README의 "솔이와 파트너"에 있다. v2.1의 머리 그림(cels, *_acting.png)과 thunder.bin은 더 쓰지 않아 저장소에서 뺐다. 필요하면 49bd054에 있다.
+- 저장소에서 뺐지만 소유자 PC의 GiwaBoard 폴더에는 남아 있을 수 있는 파일: game/cels.gd, cels.gdshader, art의 sol_acting, jjirrit_acting, thunder.bin, hero.png, faces.png, tools의 acting.cjs, thunder.py, giwa_ink.py, studio.ps1, faces.py, tests/turntable.gd, design/model*.png. git status에 보이면 이 목록과 맞는지 확인하고 정리한다.
+- 움직임: 보드 타는 팔 자세, 주먹, 네 발 달리기(1단계도 걷는다), 팔꿈치와 무릎, 번개깨비 등에 앞을 보고 앉기.
+- 테스트: Godot 4.5.1에서 ride, play, thunder 통과. Chrome 390×844 터치와 960×600 키보드 흉내로 타이틀과 달리기 확인. 그래픽 카드 없는 시험 환경의 휴대폰 화면 속도는 초당 6.8~7.5장(v2.1은 5.0~6.3장).
+- 미완료: 실제 휴대폰과 PC에서의 속도와 소리, 밤과 노을과 비에서 새 몸의 색 전체 점검, 힘센 갈래(kin 2)의 색과 큰 주먹 확인.
+
+## 이전 상태 (2026-12-26, v2.1)
 
 - 출발점은 main 069810f. 다음 담당자는 git fetch origin 후 HEAD와 origin/main 및 미반영 변경을 확인한다. 캐릭터 제작 방법과 16방향 검토표는 README 참조.
 - 솔이와 찌릿은 game/cels.gd 및 cels.gdshader에서 표정별 그림을 머리에 정렬한다. tools/acting.cjs 원본과 *_acting.png 두 파일은 함께 유지한다. 팔이나 목도리와 겹칠 때 anchor와 ray 방향 오프셋을 조정한다. 급한 위아래 시점, 잔상, 상위 진화체는 기존 입체 모델을 쓴다. tools/thunder.py에서 몸과 발을 수정한 뒤 Blender 4.5.9로 thunder.bin 재생성.
@@ -29,14 +37,14 @@
 - 목표: 2000~2010년대 한국 동네의 모든 지형을 보드로 타면서, 파트너가 싸우고 달리는 중에 진화하는 게임. 소유자가 그 시절 TV 애니메이션 같은 그림과 움직임, 2000~2010년대 동네, 강한 속도감과 타격감을 골랐다. 파트너와 몬스터는 모두 직접 지은 모습과 이름이다.
 - 된 것: 번개동(광장, 고가 전철, 반원 스케이트장, 언덕, 빌라와 상가, 무지개 계단, 윗마을 포장마차, 네온 노선), 파트너 4단계(번개 호랑이 도깨비: 찌릿, 번개깨비, 천둥깨비, 온누리깨비), 물든 동네 물건 5종과 먹통대왕(3단계 변화), 진화, 들이받기와 밟기, 동네 사람 33명, 표정과 시선, 젖은 바닥 반사, 손그림 효과, 낮과 밤, 컷인, 목소리와 새 음악 세 곡, 만지는 물건 7종, 방방, 날씨 3종, 합체 묘기 2종, 세 단계 타격과 필살기, 기억하는 이웃, 물든 구역 3곳과 대장 3종, 의뢰 7종, 파트너 레벨과 두 갈래 진화, 딱지 12장, 보드 4장, 딱 맞춰 누르기, 3분 한 판과 유령 기록, 각도별 얼굴, 첫 진화 이야기 셋, 진화 장면, 오프닝, 다음 이야기, 대장 소개, 보드 묘기 9종과 난간 자세 5종, 매뉴얼, 넘어지기 3종, 같이 놀기와 친한 정도, 주고받는 말, 옥상 비밀기지.
 
-- 모습의 기준: 솔이는 남색 머리에 노란 번개 가닥, 금빛 눈, 노란 점퍼, 빨간 목도리. 파트너는 푸른 털, 남색 줄무늬, 번개 뿔과 꼬리, 빨간 천. 새 그림도 이 색을 지킨다.
+- 모습의 기준: 솔이는 남색 머리에 노란 번개 가닥, 금빛 눈, 노란 점퍼, 빨간 목도리, 번개 무늬 헤드폰(고글은 쓰지 않는다). 파트너는 푸른 털, 남색 줄무늬, 번개 뿔과 꼬리, 빨간 천. 새 그림도 이 색을 지킨다.
 
 ### 파일
 
 - game/rider.gd: 움직임. 발밑 면의 방향 n을 따라 붙으므로 땅, 벽, 옥상이 같은 코드다. 손맛 숫자는 맨 위 상수(G, TOP, FAST, JUMP)와 ground()의 밀기.
 - game/fight.gd: 전투 전부. 맨 위 표가 파트너의 거리, 간격, 세기, 진화 시간과 몬스터 체력이다. 번개, 고리, 바람 줄기는 draw()가 한 덩어리로 그린다.
-- game/shapes.gd: 구워 둔 몸(art/shapes.bin)을 읽어 뼈대 있는 그물로 조립한다. 모양은 tools/shapes.py와 tools/creatures.py에서 고친 뒤 다시 굽는다(약 30초).
-- game/beast.gd: 파트너와 몬스터. 앞은 +z. 뼈 번호는 creatures.py의 각 go() 옆에 적혀 있다. game/doll.gd: 사람 몸. fit()이 동작 자료를 이 비율로 옮긴다. 앞은 +x, 동작은 art/moves.bin. game/crowd.gd: 동네 사람. game/hero.gd: 주인공(보드, 판, 두 발을 따로 계산하고 상체에 동작을 섞는다).
+- game/shapes.gd: 구워 둔 몸(art/shapes.bin)을 읽어 뼈대 있는 그물로 조립한다. 동네 사람과 몬스터의 모양은 tools/shapes.py와 tools/creatures.py에서 고친 뒤 다시 굽는다(약 30초). 솔이와 파트너는 tools/cast.
+- game/beast.gd: 파트너와 몬스터. 앞은 +z. 몬스터 뼈 번호는 creatures.py의 각 go() 옆, 파트너는 tools/cast/pal*.py의 rig. game/doll.gd: 사람 몸. fit()이 동작 자료를 이 비율로 옮긴다. 앞은 +x, 동작은 art/moves.bin. game/crowd.gd: 동네 사람. game/hero.gd: 주인공(보드, 판, 두 발을 따로 계산하고 상체에 동작을 섞는다).
 - game/town.gd: 동네. villa, shop, conv, stall, bank, stairs, vent, light_road로 짓는다. rail()로 넣은 선은 저절로 탈 수 있다. walks, stands, dens가 사람과 몬스터 자리.
 - game/cinema.gd: 모든 연출 장면.
 - game/story.gd: 놀이의 흐름과 저장. 구역, 의뢰, 딱지, 보드, 레벨의 숫자가 모두 맨 위 표에 있다. game/menu.gd: 가방과 결과. game/ghost.gd: 유령 기록. server/record.jsp: 기록 보관함(Tomcat에 넣는다).
