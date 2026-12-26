@@ -115,3 +115,13 @@
 - 둥글게 고른 방향으로 그림자를 두 단계로 단순하게 만들고, 펜선을 따로 부풀린다(game/storm.gdshader, storm_ink.gdshader).
 - hero.gd의 보드 자세와 손, 목도리, fight.gd의 네 발 걸음과 팔꿈치, 무릎, 말타기 자세를 고쳤다. 솔이의 고글을 헤드폰으로 바꿨다.
 - 쓰지 않게 된 머리 그림, thunder.bin과 그 도구를 뺐다. cel.gdshader의 인물 얼굴 갈래도 지웠다. tests/thunder.gd는 새 얼굴과 관절에 맞게 고쳤다.
+
+## 2.3 · 한 방의 무게 (2026-12-26)
+
+- 엔진을 Godot 4.5.1에서 4.8로 올렸다. 웹과 휴대폰을 함께 지원하면서 지금 코드를 그대로 쓸 수 있는 가장 새 정식판이다. 언리얼 5는 공식 웹 내보내기가 없고, 유니티는 처음부터 다시 만들어야 한다. wasm이 38.0 MB에서 32.0 MB로 줄었다. tools/lan.cjs의 오디오 고침은 엔진이 스스로 처리해 뺐다. main.gd의 void 함수 반환 두 곳을 고쳤다.
+- fight.gd: 파트너 공격을 세 박자와 다섯 동작 연속기로 바꾸고 몬스터에 뜬 높이(alt), 내리꽂힘(slam_), 찌그러짐(dent)을 넣었다. 보드 공격 upper, swat. 3, 4단계의 걸음 march.
+- 새 파일 impact.gd(땅 갈라짐, 궤적, 바퀴 자국, 흔들림, 막타 카메라), duo.gd(합체 필살기 네 장면), tools/impact.py(타격음 여덟 개), tests/blow.gd.
+- 동네 사람(tools/cast/people.py)과 몬스터(monsters.py)를 솔이와 같은 방식으로 다시 구웠다. 예전 몸을 쓰는 곳이 없어져 shapes.gd, shapes.bin, signal.gd, tools/shapes.py, tools/creatures.py를 뺐다. 필요하면 5d3facb에 있다.
+- 구울 때 숫자 끝자리를 정리해 파일을 줄이고, 멀리서 쓸 성긴 면을 넣었다(tools/cast/pack.py).
+- town.gd의 car와 트럭을 단면을 이은 차체로, props.gd의 물건을 모서리가 둥근 상자(kit.gd rbox)로 바꿨다.
+- hero.gd 목도리와 자세를 직접 받는 staged, storm.gdshader의 옷자락 나부낌과 먹물 번짐.

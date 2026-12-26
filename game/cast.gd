@@ -31,14 +31,12 @@ static func mesh(id):
 	a[Mesh.ARRAY_NORMAL]=take.call(c*12).to_vector3_array()
 	a[Mesh.ARRAY_TANGENT]=take.call(c*16).to_float32_array()
 	a[Mesh.ARRAY_TEX_UV]=take.call(c*8).to_vector2_array()
-	var raw_c=take.call(c*4)
-	var col=PackedColorArray()
-	col.resize(c)
-	for i in c: col[i]=Color(raw_c[i*4]/255.,raw_c[i*4+1]/255.,raw_c[i*4+2]/255.,raw_c[i*4+3]/255.)
-	a[Mesh.ARRAY_COLOR]=col
+	a[Mesh.ARRAY_COLOR]=take.call(c*16).to_color_array()
 	a[Mesh.ARRAY_BONES]=take.call(c*16).to_int32_array()
 	a[Mesh.ARRAY_WEIGHTS]=take.call(c*16).to_float32_array()
 	a[Mesh.ARRAY_INDEX]=take.call(int(q.i)*4).to_int32_array()
+	var far={}
+	for l in q.get("lod",[]): far[float(l[0])]=take.call(int(l[1])*4).to_int32_array()
 	var out=ArrayMesh.new()
 	var keys=[]
 	if q.keys.size():
@@ -58,8 +56,11 @@ static func mesh(id):
 			k[Mesh.ARRAY_NORMAL]=a[Mesh.ARRAY_NORMAL]
 			k[Mesh.ARRAY_TANGENT]=a[Mesh.ARRAY_TANGENT]
 			keys.append(k)
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,keys)
-	out.custom_aabb=AABB(Vector3(-5,-2,-5),Vector3(10,10,10))
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,keys,far)
+	# 뼈가 움직일 만큼만 넉넉히. 너무 크면 멀리 있어도 가깝다고 보고 성긴 면을 쓰지 않는다.
+	var lo=Vector3(q.box[0],q.box[1],q.box[2])
+	var hi=Vector3(q.box[3],q.box[4],q.box[5])
+	out.custom_aabb=AABB(lo,hi-lo).grow((hi.y-lo.y)*.35)
 	meshes[id]=out
 	return out
 
@@ -81,7 +82,7 @@ static func puppet(id,rests):
 		sk.set_bone_rest(i,rests[i])
 	var m=MeshInstance3D.new()
 	m.mesh=mesh(id)
-	m.custom_aabb=AABB(Vector3(-5,-2,-5),Vector3(10,10,10))
+	m.custom_aabb=m.mesh.custom_aabb
 	m.set_surface_override_material(0,skin(id))
 	sk.add_child(m)
 	m.skeleton=NodePath("..")
@@ -91,4 +92,4 @@ static func puppet(id,rests):
 static func shade(body,n,v):
 	var m=body.get_surface_override_material(0)
 	m.set_shader_parameter(n,v)
-	if n in ["dim","blank","tint","bold"] and m.next_pass!=null: m.next_pass.set_shader_parameter(n,v)
+	if n in ["dim","blank","tint","bold","gust","clean"] and m.next_pass!=null: m.next_pass.set_shader_parameter(n,v)

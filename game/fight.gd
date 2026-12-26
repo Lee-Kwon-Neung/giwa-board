@@ -1,6 +1,5 @@
 extends Node3D
 # 파트너, 몬스터, 진화, 번개와 충격 고리. 보드를 타는 동안 파트너가 알아서 싸우고, 플레이어는 들이받고 밟고 진화시킨다.
-const SignalArt=preload("res://signal.gd")
 const Motion=preload("res://motion.gd")
 var recoil=0.
 var ink_hit=0.
@@ -103,7 +102,7 @@ var frame=0.
 var ult=0.          # 필살기 게이지
 var fin=0.          # 필살기 장면 남은 시간
 var fin_hit=false
-const FIN=3.0
+const FIN=4.2
 var road=null       # 번개 길 {rail, age}
 var road_t=0.
 var toss_t=0.
@@ -156,9 +155,8 @@ func setup(g):
 			add_child(b)
 			b.build(q[0])
 			b.visible=false
-			foes.append({"o":b,"k":q[0],"on":false,"p":Vector3.ZERO,"v":Vector3.ZERO,"hp":0.,"t":0.,"yaw":0.,"dead":0.,"free":0.,"phase":0,"hit":0.,"act":0.,"cool":0.,"size":1.,"y":0.,"ramt":0.,"max":1.,"cap":false,"open":0.})
+			foes.append({"o":b,"k":q[0],"on":false,"p":Vector3.ZERO,"v":Vector3.ZERO,"hp":0.,"t":0.,"yaw":0.,"dead":0.,"free":0.,"phase":0,"hit":0.,"act":0.,"cool":0.,"size":1.,"y":0.,"ramt":0.,"max":1.,"cap":false,"open":0.,"fly":0.,"alt":0.,"valt":0.,"slam_":false,"dk":0.,"dent":Vector3.FORWARD,"lit":Vector4.ZERO})
 			crown(foes[-1])
-			SignalArt.install(foes[-1],MID[q[0]],WIDE[q[0]])
 	zap.mesh=ImmediateMesh.new()
 	zap.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var m=StandardMaterial3D.new()
@@ -314,7 +312,7 @@ func stun_(f):
 	game.audio.hit("wall",-3.)
 	game.shake=maxf(game.shake,.8)
 
-func center(f): return f.p+Vector3(0,MID[f.k]*f.size,0)
+func center(f): return f.p+Vector3(0,MID[f.k]*f.size+f.alt,0)
 func wide(f): return WIDE[f.k]*f.size
 func near(o,r,skip=[]):
 	var best=null
@@ -456,7 +454,7 @@ func command():
 	cut_who=stage
 	game.audio.voice("hero_go%d"%(randi()%2),-6.)
 	game.shout(["","가라!","후려쳐!","천둥이다!","빛이여!"][stage],"ffe14a",1.2)
-	attack(f,2.)
+	throw_blow(f,2.4)
 	game.audio.voice("pal%d"%stage,-5.)
 
 # 마무리 필살기: 3초 동안 둘이 함께 날린다.
@@ -494,19 +492,9 @@ func finale(real):
 		game.audio.voice("pal%d"%stage,-2.)
 	# 진화 단계마다 다른 배경 앞에서 힘을 모은다.
 	backstage(q>.10 and q<.63,q)
-	for i in 3:
-		if q>=[.20,.35,.50][i] and fin_no==i:
-			fin_no=i+1
-			swing=1.
-			game.audio.hit("beat",-3.,1.+.12*i)
-			game.shake=maxf(game.shake,.35)
-			game.burst(pal_at+Vector3(0,WAIST[stage],0)-(game.cam_at-pal_at).normalized()*1.2,.7+.22*stage,Color(["","7ff4ff","ffe14a","ff9ad0","fff0a0"][stage]))
-			rings.append([pal_at+Vector3(0,WAIST[stage]*.6,0),Vector3.UP if stage!=2 else game.rider.ahead,0.,.4,3.+stage,["","7ff4ff","ffe14a","ff9ad0","fff0a0"][stage],.4])
-			if stage==1: spin_=1.
-			elif stage==2: pal_flip=1.
-			elif stage==3: for j in 3: bolts.append([jag(pal_at+Vector3(randf_range(-4,4),12,randf_range(-4,4)),pal_at+Vector3(randf_range(-3,3),0,randf_range(-3,3)),1.2),0.,.25,.22,"ffffff"])
 	if q>.64 and not fin_hit:
 		fin_hit=true
+		game.impact.quake(game.rider.pos,2.)
 		var P=game.rider.pos
 		var mid=Vector3.ZERO
 		var n=0
@@ -520,11 +508,14 @@ func finale(real):
 		if stage==4: game.blaze=2.2
 		if n>0: mid/=n
 		else: mid=P
+		if n>0: game.impact.crater(Vector3(mid.x,floor_(mid,mid.y)+.02,mid.z),3.2)
 		for i in 4: rings.append([mid,Vector3.UP if i%2 else (game.cam_at-mid).normalized(),-.05*i,.7,10.+4.*i,["ffffff","ffe14a","7ff4ff","ff9ad0"][i],.9])
 		game.burst(mid,6.,Color("ffe14a"))
 		for i in 14: game.fling(mid+Vector3(randf_range(-3,3),randf_range(0,2),randf_range(-3,3)),Vector3(randf_range(-1,1),.6,randf_range(-1,1))*5.,1.1,randf_range(.7,1.5),Color("f0ecff"),0)
 		game.mono=.34
-		game.stop=.30
+		game.stop=.34
+		game.audio.smash(2,"fin")
+		game.audio.hit("glass",-7.)
 		game.shake=1.8
 		game.kick=1.
 		game.audio.hit("final",0.)
@@ -537,13 +528,14 @@ func finale(real):
 
 var fin_no=0
 var staged=false
+var duo=preload("res://duo.gd").new()
 const SAY_FIN=["","찌릿찌릿 회전 박치기!","도깨비 방망이 홈런!","천둥 북 연타!","온 동네 불 켜기!"]
 func backstage(on,q=0.):
 	if on:
 		var B=game.cinema.backdrop
 		B.position=game.cam_at
 		var m=B.material_override
-		var c=[[],["0f4a6a","2ad0e0","ffe14a"],["6a1a3a","ff7a3a","ffe14a"],["16246a","3f7fe8","ff9ad0"],["141a4a","7ff4ff","ffdf7a"]][stage]
+		var c=[[],["0f4a6a","2ad0e0","ffe14a"],["6a1a3a","ff7a3a","ffe14a"],["16246a","2f5cc8","ff9ad0"],["141a4a","7ff4ff","ffdf7a"]][stage]
 		if game.story.kin==2 and stage==3: c=["5a1a20","e0502a","ffd23f"]
 		m.set_shader_parameter("mode",[0,1,5,2,3][stage])
 		m.set_shader_parameter("k",q*1.6)
@@ -553,12 +545,175 @@ func backstage(on,q=0.):
 			m.set_shader_parameter(["a","b","c"][i],Vector3(v.r,v.g,v.b))
 	if on==staged: return
 	staged=on
+	if on: duo.start(game)
+	else:
+		pal_at=game.rider.pos+duo.S.x*1.5
+		game.hero.prev=null
+		for r in game.hero.ribbons: r.fresh=true
+		game.hero.board.transform=Transform3D.IDENTITY
+		game.hero.board.visible=true
 	game.cinema.backdrop.visible=on
 	for o in [game.town,game.crowd,game.props,game.fires,game.sky,game.base_,game.story,game.shade]: o.visible=not on
 	if on:
 		for f in foes: f.o.visible=false
 	else:
 		for f in foes: f.o.visible=f.on
+
+# ---------- 세 박자로 때리기
+# 0 왼손 1 오른손 2 띄우기 3 쫓아가 치기 4 내려찍기
+const TIMES=[.60,.60,.75,.75,1.7]
+const HIT_AT=.17     # 웅크린 뒤 닿을 때까지
+const BACK_AT=.46
+var blow={}
+var chain=0
+var chain_t=0.
+var chain_f=null
+
+func throw_blow(f,mul=1.):
+	if chain_t<=0. or chain_f!=f or not f.on or f.dead>0.: chain=0
+	chain_f=f
+	var m=chain%5
+	if heavy(f): m=[0,1,0,1,4][m]
+	elif m==3 and f.alt<.3: m=1
+	blow={"f":f,"mul":mul*TIMES[m],"t":0.,"hit":false,"m":m,"from":pal_at}
+	chain+=1
+	chain_t=2.4
+	var last=m==4
+	game.audio.hit("suck" if last else "swing0",-9. if last else -13.,1. if last else randf_range(.9,1.15))
+	return .02 if chain%5!=0 else WAIT[stage]
+
+# 뻗는 동안의 자리와 몸. 돌려주는 값: [자리, 기울기, 비틀기, 늘어남]
+func blowing(dt,home):
+	chain_t-=dt
+	if blow.is_empty(): return null
+	var b=blow
+	b.t+=dt
+	var f=b.f
+	if not b.hit and (not f.on or f.dead>0.):
+		blow={}
+		return null
+	var c=center(f) if not b.hit else b.c
+	var d=(c-home)*Vector3(1,0,1)
+	d=d.normalized() if d.length()>.05 else game.rider.ahead
+	var reach=wide(f)*.75+[0.,.50,.85,1.05,.8][stage]
+	var to=c-d*reach-Vector3(0,WAIST[stage]*[.8,.8,.9,.7,.3][b.m],0)
+	to.y=maxf(to.y,f.p.y+.02) if b.m<2 else to.y
+	if b.m==4: to.y+=.5
+	if not b.hit and b.t>=HIT_AT:
+		b.hit=true
+		b.c=c
+		b.to=to
+		b.home=home
+		# 지나온 자리에 번개 자국이 남는다.
+		var a=home+Vector3(0,WAIST[stage]*.8,0)
+		if a.distance_to(c)>2.5: bolts.append([jag(a,c,.18),0.,.16,[0.,.16,.24,.3,.3][stage],["","7ff4ff","ffe14a","ff9ad0","fff0a0"][stage]])
+		land_blow(f,b.mul,b.m,d)
+	var k=b.t
+	if b.t>BACK_AT: 
+		blow={}
+		return null
+	if k<HIT_AT-.05:
+		var w=smoothstep(0.,HIT_AT-.05,k)
+		return [home-d*.38*w-Vector3(0,.06*w,0),-.38*w,[-1.,1.,.3,-.6,0.][b.m]*.55*w,1.-.16*w]
+	if not b.hit:
+		var w=smoothstep(HIT_AT-.05,HIT_AT,k)
+		return [home.lerp(to,w*w),.35*w,[1.,-1.,0.,.6,0.][b.m]*.5*w,1.+.55*sin(w*PI*.5)]
+	var w=smoothstep(HIT_AT+.09,BACK_AT,k)
+	var held=1.-w
+	return [b.to.lerp(home,w)+Vector3(0,.5*sin(w*PI),0),[.30,.30,-.55,.5,.95][b.m]*held,[1.,-1.,-.2,.7,0.][b.m]*.62*held,1.+.12*held]
+
+func land_blow(f,mul,m,d):
+	attack(f,mul)
+	var c=center(f)
+	var toward=(game.cam_at-c).normalized()
+	var x=toward.cross(Vector3.UP).normalized()
+	var col=["","7ff4ff","ffd23f","ff9ad0","fff0a0"][stage]
+	var big=1.+.35*(stage-1)
+	match m:
+		0: game.impact.slash(c,(x+Vector3.UP*.5).normalized(),(Vector3.UP-x*.5).normalized(),wide(f)*1.25*big,col,1.)
+		1: game.impact.slash(c,(-x+Vector3.UP*.5).normalized(),(Vector3.UP+x*.5).normalized(),wide(f)*1.25*big,col,1.)
+		2:
+			game.impact.slash(c,Vector3.UP,x,wide(f)*1.35*big,col,1.)
+			lift_(f,9.4)
+			game.push_cam=Vector3.UP*.35
+		3:
+			game.impact.slash(c,x,Vector3.UP,wide(f)*1.35*big,col,-1.)
+			if f.alt>0.: f.valt=maxf(f.valt,4.6)
+		4:
+			game.impact.slash(c,Vector3.DOWN,x,wide(f)*1.6*big,"ffffff",1.)
+			slam_(f)
+			game.push_cam=Vector3.DOWN*.45
+
+# 공중에 띄우기와 땅에 내리꽂기
+func lift_(f,v):
+	if heavy(f) or f.dead>0.: return false
+	f.alt=maxf(f.alt,.05)
+	f.valt=v
+	f.fly=0.
+	f.v*=.15
+	return true
+
+func slam_(f):
+	if f.dead>0.:
+		f.v=Vector3(f.v.x*.1,-26.,f.v.z*.1)
+		f.slam_=true
+	elif heavy(f):
+		game.impact.crater(Vector3(f.p.x,f.y,f.p.z),1.5*f.size)
+		game.audio.hit("crunch",-5.)
+	elif f.alt>.25 or WAY[f.k]=="fly":
+		f.alt=maxf(f.alt,.3)
+		f.valt=-28.
+		f.slam_=true
+		f.v*=.1
+	else:
+		f.alt=0.
+		f.valt=0.
+		ground_(f,1.)
+
+func ground_(f,s):
+	f.slam_=false
+	var o=Vector3(f.p.x,f.y,f.p.z)
+	game.impact.crater(o,s*(1.+.2*f.size))
+	rings.append([o+Vector3(0,.12,0),Vector3.UP,0.,.38,3.6*s,"ffffff",.3])
+	game.audio.hit("crunch",-6.,randf_range(.9,1.08))
+	game.audio.hit("thud",-3.,.9)
+	game.stop=maxf(game.stop,.07)
+	game.shake=maxf(game.shake,.75)
+	game.buzz(35)
+	for g in foes:
+		if g!=f and g.on and g.dead<=0. and g.t>.6 and center(g).distance_to(o)<2.6*s+wide(g): strike(g,1.5,(g.p-o)*Vector3(1,0,1),false,"clash")
+
+# 솔이가 보드로 직접 때리기
+var swat_t=0.
+func upper():
+	# 몬스터 바로 옆에서 뛰어오르면 함께 띄운다.
+	if swat_t>0. or fin>0.: return
+	var f=near(game.rider.pos+Vector3(0,.6,0),2.3)
+	if f==null or f.dead>0.: return
+	swat_t=.5
+	hurt_t=maxf(hurt_t,.5)
+	strike(f,1.6,(f.p-game.rider.pos)*Vector3(.2,0,.2)+game.rider.ahead*.2,true,"board")
+	if lift_(f,10.):
+		game.shout("띄우기!","ffe14a",1.4)
+		game.combo.append("올려치기")
+	var c=center(f)
+	game.impact.slash(c,Vector3.UP,(game.cam_at-c).normalized().cross(Vector3.UP).normalized(),wide(f)*1.5,"ff5fa8",1.)
+
+func swat(f,dir):
+	# 묘기로 도는 판에 맞는다.
+	swat_t=.32
+	f.ramt=.3
+	hurt_t=maxf(hurt_t,.45)
+	strike(f,2.6,dir,true,"board")
+	var c=center(f)
+	var x=(game.cam_at-c).normalized().cross(Vector3.UP).normalized()
+	game.impact.slash(c,x,(game.cam_at-c).normalized()*.5+Vector3.UP*.2,wide(f)*1.7,"ff5fa8",1. if beat%2 else -1.)
+	game.shout("판때기!","ff5fa8",1.4)
+	game.combo.append("보드 치기")
+	game.rest=0.
+	fill(4.)
+	if f.dead<=0.: f.alt=maxf(f.alt,.05); f.valt=maxf(f.valt,3.6)
+	game.rider.v.y=maxf(game.rider.v.y,3.4)
 
 func attack(f,mul=1.):
 	swing=1.
@@ -570,7 +725,7 @@ func attack(f,mul=1.):
 			var edge=axis*i
 			bolts.append([[p-edge*.16,p+edge*.55+Vector3.UP*.18,p+edge*1.38],0.,.145,.086,"fff3b8"])
 	beat+=1
-	var a=pal_at+Vector3(0,[0.,.9,1.5,2.6,1.8][stage],0)
+	var a=pals[stage].position+Vector3(0,[0.,.6,1.2,1.9,1.5][stage],0)
 	var list=[f]
 	var n=[0,1,2,3,5][stage]+(1 if mul>1. else 0)+int(ceil(game.story.has(5)))+(1 if game.story.kin==1 and stage>1 else 0)
 	for i in n-1:
@@ -602,7 +757,10 @@ func strike(f,n,dir,ram=false,how=""):
 	hits+=1
 	hits_t=2.4
 	var c=center(f)
+	var soft=.22 if f.alt>.2 or how=="board" and dir.length()<.5 else 1.   # 띄워 놓고 때릴 때는 멀리 밀지 않는다
 	dir=dir.normalized() if dir.length()>.01 else Vector3.FORWARD
+	f.dent=dir
+	f.dk=1.
 	# 0 톡, 1 쾅, 2 마지막 한 방
 	var tier=2 if f.hp<=0. and (ram or n>=4. or (heavy(f) or f.k in ["vend","kick"])) else (1 if ram or n>=2. or f.hp<=0. else 0)
 	if tier>0 and ink_hit<=0. and mono_t<=0.:
@@ -610,25 +768,27 @@ func strike(f,n,dir,ram=false,how=""):
 		ink_hit=.175 if tier==2 else .115
 	if fin<=0.: ult=minf(100.,ult+minf(n,8.)*2.+(6. if f.hp<=0. else 0.))
 	if not heavy(f):
-		f.v+=dir*[3.5,13.,18.][tier]
-		if tier>0 and f.hp>0.:
+		f.v+=dir*[3.5,13.,18.][tier]*soft
+		if tier>0 and f.hp>0. and soft>=1.:
 			f.fly=.55
 			f.v.y=5. if WAY[f.k]=="fly" else 0.
+	game.audio.smash(tier,how)
 	if tier==0:
-		game.audio.hit("clap",-13.,randf_range(1.1,1.4))
+		game.stop=maxf(game.stop,.035)
+		game.shake=maxf(game.shake,.22)
 	elif tier==1:
-		game.stop=maxf(game.stop,.065)
+		game.stop=maxf(game.stop,.085)
 		game.push_cam=dir*.55
 		game.kick=maxf(game.kick,.45)
 		game.shake=maxf(game.shake,.45)
 	elif mono_t<=0. or heavy(f):
 		mono_t=1.6
 		game.mono=.17
-		game.stop=maxf(game.stop,.17)
+		game.stop=maxf(game.stop,.20)
+		if fin<=0. and (f.hp<=0. or heavy(f) and n>=6.): game.impact.close(c,f.hp<=0. and heavy(f))
 		game.push_cam=dir*.9
 		game.kick=1.
 		game.shake=maxf(game.shake,1.)
-		game.audio.hit("wall",-3.,1.1)
 	game.pop(c+Vector3(randf_range(-.4,.4),wide(f)*.6,0),"%d"%int(ceil(n*10.+randf()*3.)),"ffe14a" if not ram else "ff7a5a",1.+minf(1.,.12*n))
 	game.stars(c,5+mini(12,int(n*2)),dir)
 	game.burst(c+(game.cam_at-c).normalized()*wide(f)*.8,1.1+.45*minf(n,6.),Color("ffffff") if not ram else Color("ffd0a0"))
@@ -638,6 +798,9 @@ func strike(f,n,dir,ram=false,how=""):
 
 func down_(f,dir,ram):
 	f.dead=.001
+	f.p.y+=f.alt
+	f.alt=0.
+	f.valt=0.
 	f.v=dir*(21. if ram else 13.)+Vector3.UP*(6.5 if ram else 6.)
 	f.pin=0.
 	f.hitlist=[]
@@ -654,7 +817,7 @@ func down_(f,dir,ram):
 	game.rest=0.
 	game.rider.spirit=minf(100.,game.rider.spirit+18.)
 	game.shout(["쾅!","펑!","빠악!"][randi()%3] if not big else "콰과광!","ffe14a" if not ram else "ff7a5a",1.3 if not big else 2.2)
-	game.stop=maxf(game.stop,.09 if not big else .3)
+	game.stop=maxf(game.stop,.11 if not big else .34)
 	game.shake=maxf(game.shake,.6 if not big else 1.6)
 	game.audio.hit("bam",-4.,randf_range(.92,1.08))
 	game.audio.voice("die_"+f.k,-6.)
@@ -676,7 +839,7 @@ func down_(f,dir,ram):
 		high_five()
 
 func clean(f,v):
-	for i in 2: f.o.body.get_surface_override_material(i).set_shader_parameter("clean",v)
+	f.o.shade("clean",v)
 
 func high_five():
 	if five<=0.: five=1.2
@@ -709,6 +872,10 @@ func wake(k,p):
 			f.phase=0
 			f.fly=0.
 			f.pin=0.
+			f.alt=0.
+			f.valt=0.
+			f.slam_=false
+			f.dk=0.
 			f.hitlist=[]
 			f.seen=false
 			f.o.rotation=Vector3.ZERO
@@ -769,8 +936,12 @@ func foe(f,dt,i):
 	f.cool-=dt
 	f.ramt-=dt
 	f.hit=maxf(0.,f.hit-dt*6.)
-	SignalArt.update(f)
+	o.shade("fracture",Vector2(clampf(1.-f.hp/f.max,0.,1.),f.hit))
 	o.shade("flash",f.hit*.7)
+	if f.lit!=game.crowd.light:
+		f.lit=game.crowd.light
+		o.shade("wash",Vector3(f.lit.x,f.lit.y,f.lit.z))
+		o.shade("lamp",f.lit.w)
 	if f.dead>0.: return freed(f,dt)
 	var d=R.pos-f.p
 	var flat=Vector3(d.x,0,d.z)
@@ -843,7 +1014,21 @@ func foe(f,dt,i):
 				game.puff(f.p,18,Color("b8b0c8"),7.,.4)
 	if f.cap: goal=lead(f,dt,d,flat,l)
 	if f.k=="kick" and not f.cap: f.go=f.act>0. and f.act<1.
-	if f.t<.6: goal=Vector3.ZERO
+	if f.t<.6 or f.alt>.1: goal=Vector3.ZERO
+	if f.alt>0. or f.valt>0.:
+		# 떠 있을 때는 꼭대기에서 잠깐 머문다.
+		f.valt-=(8. if absf(f.valt)<3.4 else 19.)*dt
+		f.alt+=f.valt*dt
+		f.v*=exp(-dt*3.)
+		if f.alt<=0.:
+			f.alt=0.
+			if f.slam_:
+				f.valt=5.2
+				ground_(f,1.)
+			else:
+				f.valt=0.
+				game.puff(Vector3(f.p.x,f.y+.1,f.p.z),6,Color("d8d0c8"),2.4,.3)
+				game.audio.hit("thud",-12.,1.3)
 	f.fly=maxf(0.,f.get("fly",0.)-dt)
 	if f.fly>0.:
 		if crash(f,dt):
@@ -852,6 +1037,9 @@ func foe(f,dt,i):
 			strike(f,1.5,Vector3.UP,false,"wall")
 			if f.dead>0.: return
 			f.cool=1.6
+			f.v=Vector3(sin(f.face),0,cos(f.face))*7.5
+			f.alt=maxf(f.alt,.05)
+			f.valt=5.2
 		f.v*=exp(-dt*2.2)
 	elif f.cap and f.k=="phone": f.v=f.v.lerp(goal,1.-exp(-dt*6.))
 	else: f.v=f.v.lerp(goal,1.-exp(-dt*(4. if way!="rush" else 5.)))
@@ -865,8 +1053,10 @@ func foe(f,dt,i):
 		f.p.y=lerpf(f.p.y,f.y,1.-exp(-dt*14.))
 	else: f.p.y=clampf(f.p.y,-2.,maxf(f.y+11.,R.pos.y+9.))
 	# 모습
-	o.position=f.p
+	o.position=f.p+Vector3(0,f.alt,0)
 	o.rotation=Vector3(0,f.yaw+f.fly*14.,-.5*f.fly)
+	if f.alt>0. and not f.slam_: o.rotation.x=-.9*smoothstep(0.,1.,f.alt)+.25*sin(f.t*9.)
+	if f.slam_: o.rotation.x=1.5
 	var sq=1.+f.hit*.3
 	var Z=Vector3.ZERO
 	var jo=sin(f.jolt*PI)
@@ -939,14 +1129,25 @@ func foe(f,dt,i):
 			o.put(9,Z,Vector3(0,-sin(f.t*1.4)*.08,0),B*maxf(.001,f.g2*(1.+.05*sin(f.t*12.))))
 			for j in 2: o.put(2+j,Vector3(0,up*2.8+sin(ph+j*2.)*.18,up*.3),Vector3(-1.2*up,0,0))
 			o.put(4,Vector3(0,up*.4+sin(ph+1.)*.09,0),Vector3(0,f.t*.3,sin(f.t*2.)*.05+.22*f.g2))
+	# 맞은 쪽으로 찌그러지며 뒤로 젖혀지고, 멈춘 동안 부르르 떤다.
+	f.dk=maxf(0.,f.dk-dt*2.6)
+	if f.dk>0.:
+		var s=f.dk*f.dk*cos((1.-f.dk)*13.)*(1. if not heavy(f) else .35)
+		var n_=f.dent
+		var tilt=Basis(Vector3.UP.cross(n_).normalized(),.62*s)
+		var S=Basis(Vector3(1.+.16*s,0,0),Vector3(0,1.+.20*s,0),Vector3(0,0,1.+.16*s))
+		for a_ in 3: for b_ in 3: S[a_][b_]-=n_[a_]*n_[b_]*.52*s
+		o.basis=S*tilt*o.basis
+		if game.stop>0.: o.position+=Vector3(randf_range(-1,1),randf_range(-.4,.4),randf_range(-1,1))*(.09 if not heavy(f) else .06)
 	# 부딪힘
 	if game.mode!="play" or f.t<.6: return
 	var c=center(f)
 	var gap=(R.pos+R.up*.7).distance_to(c)
 	var sp=R.v.length()
-	if gap<wide(f)+.75 and f.ramt<=0.:
+	if gap<wide(f)+(.75 if R.spin<=0. or R.state!="air" else 1.25) and f.ramt<=0.:
 		var dir=R.v if sp>1. else -d
-		if hurt_t>0. and parry_t>-.6: pass
+		if R.state=="air" and R.spin>0. and swat_t<=0. and fin<=0.: swat(f,dir)
+		elif hurt_t>0. and parry_t>-.6: pass
 		elif R.boost>0. or sp>15. and not heavy(f):
 			f.ramt=.45
 			strike(f,5. if R.boost>0. else 3.,dir,true)
@@ -960,11 +1161,15 @@ func foe(f,dt,i):
 			if heavy(f): R.v=-R.v*.4+Vector3.UP*5.; R.state="air"; R.free=.3; R.cool=.3; R.boost=0.
 		elif R.state=="air" and R.v.y<-1. and R.pos.y>c.y-.1:
 			f.ramt=.4
-			strike(f,3.,Vector3(R.v.x,0,R.v.z)*.3,true,"stomp")
+			var up_=f.alt>.3
+			strike(f,3. if not up_ else 4.5,Vector3(R.v.x,0,R.v.z)*.3,true,"stomp")
+			if up_:
+				slam_(f)
+				game.combo.append("내려찍기")
 			R.bounce(13.)
 			game.story.stomped(f.p)
 			game.stop=maxf(game.stop,.08)
-			game.shout("콩!","ffe14a",1.3)
+			game.shout("콩!" if not up_ else "내려찍기!","ffe14a",1.3 if not up_ else 1.7)
 			game.audio.hit("bam",-5.,1.3)
 			fill(5.)
 		elif way!="hop" or sp<9.: hurt_rider(f.p)
@@ -1092,8 +1297,11 @@ func crash(f,dt):
 		var a=TAU*i/7.+randf()*.5
 		var q=(x*cos(a)+h.normal.cross(x)*sin(a))
 		bolts.append([[h.position+h.normal*.05,h.position+h.normal*.05+q*.7+x*randf_range(-.2,.2),h.position+h.normal*.05+q*randf_range(1.1,1.9)],0.,1.1,.045,"3a3040"])
-	game.audio.hit("wall",-3.,randf_range(.9,1.05))
-	game.stop=maxf(game.stop,.07)
+	game.audio.hit("wall",-4.,randf_range(.9,1.05))
+	game.audio.hit("glass",-9.,randf_range(.9,1.15))
+	game.impact.quake(h.position,1.1)
+	for i in 9: game.fling(h.position+h.normal*.25,h.normal*randf_range(2.,6.)+Vector3(randf_range(-3,3),randf_range(1.,6.),randf_range(-3,3)),randf_range(.45,.8),randf_range(.10,.24),Color(["c8f4ff","ffffff","8fe0ff"][i%3]),2,[2,4][i%2])
+	game.stop=maxf(game.stop,.09)
 	game.shake=maxf(game.shake,.7)
 	return true
 
@@ -1119,6 +1327,10 @@ func freed(f,dt):
 			f.dead=9.
 		f.v.y-=20.*dt
 		f.p+=f.v*dt
+		if f.slam_ and f.p.y<f.y+.1:
+			f.p.y=f.y+.1
+			ground_(f,1.35 if not big else 2.4)
+			f.v=Vector3(randf_range(-2,2),9.,randf_range(-2,2))
 		f.p.x=clampf(f.p.x,-44.,44.)
 		o.position=f.p
 		o.rotation+=Vector3(9,3,7)*dt*(1. if not big else .1)
@@ -1247,8 +1459,9 @@ func pal(dt):
 		step_t-=dt*R.v.length()/12.
 		if step_t<=0.:
 			step_t=.62
-			rings.append([pal_at-Vector3(0,.5,0),Vector3.UP,0.,.4,2.4,"ffffff",.16])
-			game.puff(pal_at-Vector3(0,.4,0),3,Color("dcd4c4"),1.6,.3)
+			rings.append([pal_at+Vector3(0,.08-.58*(1.-tread),0),Vector3.UP,0.,.4,2.4,"ffffff",.16])
+			game.audio.hit("thud",-17.,.75)
+			game.puff(pal_at+Vector3(0,.15-.55*(1.-tread),0),3,Color("dcd4c4"),1.6,.3)
 			game.shake=maxf(game.shake,.13)
 			game.audio.hit("land",-15.,.6)
 	copying(dt)
@@ -1270,6 +1483,18 @@ func pal(dt):
 	if show!=2: saddle=0.
 	if show==2 and R.state=="ground" and fin<=0. and fun=="" and show_t<=0.:
 		goal.y=clampf(floor_(goal,R.pos.y),R.pos.y-.48,R.pos.y+.48)
+	# 천둥깨비와 온누리깨비도 땅에서는 제 발로 뛴다.
+	var on_foot=show>=3 and game.mode=="play" and R.state=="ground" and not R.on_wall() and fin<=0. and nap<=0. and show_t<=0.
+	if on_foot: goal.y=clampf(floor_(goal,R.pos.y),R.pos.y-1.2,R.pos.y+1.0)
+	var was_tread=tread
+	tread=move_toward(tread,float(on_foot),dt*(5. if on_foot else 3.))
+	if was_tread<.6 and tread>=.6 and airy>.5:
+		game.impact.crater(goal,1.25 if show==3 else .85)
+		game.puff(goal+Vector3(0,.2,0),12,Color("d8d0c8"),4.5,.45)
+		game.audio.hit("crunch",-9.,.9)
+		game.audio.hit("thud",-7.,.8 if show==3 else 1.1)
+		game.shake=maxf(game.shake,.5)
+	airy=0. if on_foot else airy+dt
 	if saddle>0.: goal=goal.lerp(R.pos+R.ahead*.44,saddle)
 	if fin>0.:
 		var qf=1.-fin/FIN
@@ -1324,7 +1549,7 @@ func pal(dt):
 	pal_yaw=lerp_angle(pal_yaw,face,1.-exp(-real*11.))
 	H.gaze_at=center(f) if f!=null else (pal_at+Vector3(0,EYES[show],0) if glad>0. or five>0. or sin(t*.5)>.6 else null)
 	var sp=clampf(R.v.length()/18.,0.,1.)
-	o.position=pal_at+Vector3(0,sin(t*3.)*(.0 if show==1 else .07)*(1.-ride_),0)
+	o.position=pal_at+Vector3(0,sin(t*3.)*(.0 if show==1 else .07)*(1.-ride_)*(1.-tread),0)
 	o.rotation=Vector3(sp*.22,pal_yaw,R.lean*-.3)
 	var happy=glad>0. or five>0. or look_back or perch>.4
 	var hop=absf(sin(t*13.))*.16*float(glad>0. and f==null)
@@ -1367,6 +1592,7 @@ func pal(dt):
 		o.rotation.x*=.24
 		if show==2: o.position.y-=sin(t*3.)*.07*(1.-ride_)
 	pose_pal(o,show,sp,swing_,happy)
+	if show>=3 and tread>.01: march(o,show,dt,swing_)
 	if show<=2 and (show==2 or (fun=="" and ride_<=0. and glad<=0. and trip<=0.)): stride_pose(o,minf(.09,maxf(dt,1./24.)),sp,show)
 	var resting=game.mode=="play" and sp<.07 and f==null and fun=="" and nap<=0. and ride_<=0.
 	sniff=move_toward(sniff,float(resting and fmod(t,8.)<1.65),dt*3.)
@@ -1382,12 +1608,22 @@ func pal(dt):
 			o.sk.set_bone_pose_rotation(1,head*Quaternion.from_euler(tilt))
 			o.sk.set_bone_pose_position(1,o.sk.get_bone_pose_position(1)+Vector3(0,-.067*sniff+.012*sin(t*4.),.019*sniff))
 			o.put(6,Vector3.ZERO,Vector3(.08*cos(t*3.),sin(t*(8. if happy else 3.))*.54-ear.x*.46,.1*sin(4.*t)))
+	var reach_=blowing(dt,o.position) if game.mode=="play" and fin<=0. and nap<=0. else null
+	if reach_!=null:
+		o.position=reach_[0]
+		var look_=blow.f.p-reach_[0] if not blow.is_empty() else Vector3.FORWARD
+		if Vector2(look_.x,look_.z).length()>.2: o.rotation.y=atan2(look_.x,look_.z)
+		o.rotation.x=reach_[1]*(1. if show>2 else .6)
+		o.rotation.y+=reach_[2]
+		o.scale=Vector3(1./sqrt(reach_[3]),1./sqrt(reach_[3]),reach_[3])
+		move_pose(o,show)
+	elif game.mode!="play" or fin>0.: blow={}
 	var acting=Vector4.ZERO
 	if fun!="" or ride_>.1:
 		var track=fun if fun!="" else "perch"
 		var pct=1.-fun_t/FUN[fun] if fun!="" else .5+.5*sin(t*2.)
 		acting=Motion.sample(Motion.BOND[track],pct)
-	elif recoil>0. or swing>0.:
+	elif recoil>0. or swing>0. and blow.is_empty():
 		var hit=4 if recoil>0. else beat%4
 		acting=Motion.IMPACT[(show-1)*5+hit]*sin(PI*clampf(recoil/.39 if hit==4 else swing,0.,1.))
 		o.position+=o.basis.z*acting.w
@@ -1436,8 +1672,7 @@ func pal(dt):
 	if nap>0.: wait=.5
 	wind=clampf(1.-wait/.22,0.,1.) if f!=null and wait>0. else maxf(0.,wind-dt*9.)
 	if wait<=0. and f!=null:
-		wait=WAIT[stage]*(1. if f.k!="boss" else .85)*(game.story.pal_wait() if stage>1 else 1.)
-		attack(f)
+		if blow.is_empty(): wait=throw_blow(f)*(1. if f.k!="boss" else .85)*(game.story.pal_wait() if stage>1 else 1.)
 
 # ---------- 같이 놀기
 var fun=""
@@ -1531,6 +1766,62 @@ func fret():
 	glad=-1.
 	game.audio.voice("pal%d"%stage,-8.)
 
+# 두 발로 뛰는 걸음. 간 거리로 발을 옮겨 미끄러지지 않고, 내딛는 순간 몸이 눌린다.
+var tread=0.
+var airy=0.
+var march_p=0.
+func march(o,show,dt,swing_):
+	if o.held: return
+	var v=game.rider.v.length()
+	var long=[2.9,2.3][show-3]*(1.+minf(1.,v/22.))       # 빠르면 보폭이 길어진다
+	march_p+=v*dt/long*PI
+	var go=smoothstep(.4,5.,v)*tread
+	var fast=smoothstep(6.,18.,v)
+	var amp=lerpf(.42,.98,fast)
+	var bob=absf(sin(march_p))
+	var calm=tread*(1.-go)
+	for i in 2:
+		var p=march_p+PI*i
+		var s=1. if i else -1.
+		var thigh=-sin(p)*amp-.18*fast
+		o.put(4+i,Vector3(0,0,0),Vector3(thigh*go-(.06 if i else -.10)*calm,0,s*(.05+.05*calm)))
+		o.bend[2+i]=go*(.18+(1.15+.45*fast)*maxf(0.,cos(p)))+.10*calm
+	var lift=(.05+.20*fast)*bob*go
+	o.position.y+=lift*[1.15,1.][show-3]-.05*go*(1.-bob)-.02*calm*(1.+sin(t*2.2))
+	o.rotation.x+=(.12+.16*fast)*go
+	if swing_>.02 or not blow.is_empty(): return
+	for i in 2:
+		var p=march_p+PI*i
+		var s=1. if i else -1.
+		var a=Vector3(lerpf(-.05,sin(p)*amp*1.05+.25*fast,go),0,s*(.16+.10*go))*tread+(Vector3(.25,0,s*.2)*(1.-tread))
+		o.put(2+i,Vector3.ZERO,a)
+		o.bend[i]=-lerpf(.22,1.25,go)
+		if show==4:
+			o.put(13+i,Basis.from_euler(a)*(o.rest[13+i]-o.rest[2+i])-(o.rest[13+i]-o.rest[2+i]),a,o.sk.get_bone_pose_scale(13+i))
+	var q=o.sk.get_bone_pose_rotation(0)
+	o.sk.set_bone_pose_rotation(0,q*Quaternion(Vector3.UP,.20*sin(march_p)*go))
+
+# 한 방마다 다른 몸짓. 웅크릴 때와 닿을 때의 팔 각도를 잇는다.
+const ARMS=[
+	[[.9,-1.75],[-.5,-.9]],[[-.5,-.9],[.9,-1.75]],[[.8,-2.9],[.7,-2.6]],[[-.9,-1.8],[.9,-1.6]],[[-3.1,-.75],[-3.1,-.75]]]
+func move_pose(o,show):
+	if o.held or blow.is_empty(): return
+	var m=blow.m
+	var k=blow.t
+	var w=smoothstep(0.,HIT_AT-.05,k)*(1.-smoothstep(HIT_AT-.05,HIT_AT,k))
+	var h=smoothstep(HIT_AT-.05,HIT_AT,k)*(1.-smoothstep(HIT_AT+.12,BACK_AT,k))
+	for i in 2:
+		var s=1. if i else -1.
+		var a=ARMS[m][i][0]*w+ARMS[m][i][1]*h
+		var out=s*(.35*w+.12*h)
+		o.put(2+i,Vector3(0,0,.10*h),Vector3(a*(1. if show>2 else .72),0,out),Vector3.ONE*(1.+.16*h*float(ARMS[m][i][1]<-1.)))
+		if show>2:
+			o.bend[i]=-1.7*w-.25*h
+			o.put(4+i,Vector3.ZERO,Vector3((.7 if i else -.5)*h+.35*w,0,s*.10))
+			o.bend[2+i]=.9*w+(.2 if i else 1.1)*h
+		else: o.put(4+i,Vector3.ZERO,Vector3(.75*h-.45*w,0,0))
+	o.put(1,Vector3(0,-.05*w,.08*h),Vector3(.25*w-.25*h,0,.10*(1. if m==0 else -1.)*h),Vector3.ONE)
+
 # 두 발로 선 몸의 팔꿈치와 무릎
 func _limbs(o,sp,swing_,cheer,breath):
 	for i in 2:
@@ -1576,7 +1867,7 @@ func pose_pal(o,show,sp,swing_,happy):
 		var fast_=game.story.kin!=2
 		_limbs(o,sp,swing_,cheer,br)
 		o.put(0,m,Vector3(.30*sp+.45*swing_,.55*sin(swing*PI),0),Vector3(1.+.010*br,1.,1.+.010*br))
-		o.put(1,m+Vector3(0,0,.05*sp),Vector3(-.26*sp-.10*swing_,sin(t*.9)*.12,0))
+		o.put(1,m+Vector3(0,0,.05*sp),Vector3(-.12*sp-.10*swing_,sin(t*.9)*.12,0))
 		for i in 2:
 			var s=1. if i else -1.
 			var a=Vector3(.35*sp+.10*br-2.7*maxf(up*float(i==0),cheer),0,s*(.30+.06*br+.35*cheer+.3*sp))
@@ -1617,6 +1908,7 @@ func run(dt):
 	var on_beat=frame>=period
 	if on_beat: frame=fmod(frame,period)
 	for f in foes: f.o.held=not on_beat and f.dead<=0.
+	swat_t-=dt
 	for i in range(1,5): pals[i].held=not on_beat
 	call_t-=dt
 	road_t-=dt
@@ -1766,15 +2058,15 @@ func draw():
 				var x=(eye_-o).cross(Vector3.UP).normalized()*.10
 				im.surface_set_color(Color("ffe14a"))
 				for v in [o+Vector3(0,.16,0),o+x,o-x,o-Vector3(0,.16,0),o-x,o+x]: im.surface_add_vertex(v)
-	if fin>0. and fin>FIN*.34:
+	if staged and duo.orb_r>0.:
 		# 온 동네 창문의 불빛이 둘에게 모여든다.
 		var q=(1.-fin/FIN)/.66
-		var c1=game.rider.pos+Vector3(0,1.6,0)
+		var c1=duo.orb
 		for i in 90:
 			var h=fposmod(sin(i*51.7)*437.5,1.)
 			var u=fposmod(h+q*1.8,1.)
 			var a=i*2.399
-			var away=(1.-u*u)*(9.+h*9.)
+			var away=(1.-u*u)*(4.+h*6.)
 			var o=c1+Vector3(cos(a+u*2.)*away,(h-.35)*away*.9,sin(a+u*2.)*away)
 			if o.distance_to(eye_)<1.7: continue
 			var z=(eye_-o).normalized()
@@ -1782,8 +2074,14 @@ func draw():
 			var y=x.cross(z)
 			im.surface_set_color([Color("fff2a8"),Color("ffffff"),Color("7ff4ff")][i%3])
 			for v in [-x-y,x-y,x+y,-x-y,x+y,-x+y]: im.surface_add_vertex(o+v)
-		var big=.5+2.1*q
-		for layer in [[big+.18,Color("ffe14a")],[big,Color.WHITE]]:
+		var big=duo.orb_r
+		for layer in [[big+.10,Color("ffe14a")],[big,Color.WHITE]]:
+			for i in 14:
+				var z_=(eye_-c1).normalized()
+				var x_=z_.cross(Vector3.UP).normalized()
+				var y_=x_.cross(z_)
+				im.surface_set_color(layer[1])
+				for v in [Vector2.ZERO,Vector2(cos(TAU*i/14.),sin(TAU*i/14.)),Vector2(cos(TAU*(i+1)/14.),sin(TAU*(i+1)/14.))]: im.surface_add_vertex(c1+(x_*v.x+y_*v.y)*layer[0]*.78+z_*(.02 if layer[1]==Color.WHITE else 0.))
 			var z=(eye_-c1).normalized()
 			var x=z.cross(Vector3.UP).normalized()
 			var y=x.cross(z)
@@ -1791,9 +2089,9 @@ func draw():
 			for i in 14:
 				var a0=TAU*i/14.+q*9.
 				var a1=TAU*(i+.42)/14.+q*9.
-				im.surface_add_vertex(c1-z*.9+(x*cos(a0)+y*sin(a0))*layer[0]*.75)
-				im.surface_add_vertex(c1-z*.9+(x*cos(a1)+y*sin(a1))*layer[0]*.75)
-				im.surface_add_vertex(c1-z*.9+(x*cos((a0+a1)*.5)+y*sin((a0+a1)*.5))*layer[0]*(1.35+.25*(i%2)))
+				im.surface_add_vertex(c1+(x*cos(a0)+y*sin(a0))*layer[0]*.75)
+				im.surface_add_vertex(c1+(x*cos(a1)+y*sin(a1))*layer[0]*.75)
+				im.surface_add_vertex(c1+(x*cos((a0+a1)*.5)+y*sin((a0+a1)*.5))*layer[0]*(1.35+.25*(i%2)))
 	# 스쳐 가는 바람
 	var R=game.rider
 	var sp=R.v.length()

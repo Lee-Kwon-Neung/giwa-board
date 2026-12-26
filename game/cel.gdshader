@@ -29,12 +29,14 @@ uniform float worn = 1.0;           // 벽과 바닥의 낡은 자국
 uniform float clean = 0.0;          // 1이면 원래 물건만 남긴다
 uniform vec4 spark[3];              // 번쩍이는 빛: 자리와 세기
 uniform vec4 spark_c[3];
+uniform vec4 quake=vec4(0.);          // 울린 자리와 세기: 간판과 잎이 흔들린다
 varying float kind;
 varying vec3 wp;
 float hash(vec2 p){ p = fract(p*vec2(0.1031, 0.1030)); p += dot(p, p.yx+33.33); return fract((p.x+p.y)*p.x*7.13+p.y); }
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
 void vertex(){
- kind = floor(COLOR.a*32.0+0.5); if(clean > 0.5 && kind < 23.5){ VERTEX = vec3(0.0); } wp = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; }
+ kind = floor(COLOR.a*32.0+0.5); if(clean > 0.5 && kind < 23.5){ VERTEX = vec3(0.0); } wp = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
+ if(quake.w > 0.02 && (kind == 15.0 || kind == 8.0 || kind == 21.0)){ float fall = 1.0-smoothstep(3.0,17.0,distance(wp,quake.xyz)); float s = quake.w*fall*(kind == 8.0 ? 0.16 : 0.055); VERTEX += vec3(sin(TIME*61.0+wp.y*2.1+wp.z), 0.6*sin(TIME*73.0+wp.x*1.7), cos(TIME*57.0+wp.y*2.4))*s; } }
 float ink(float d, float px, float w){ return (1.0-smoothstep(px*w*0.5, px*w*0.5+px, d))*clamp(0.09/px, 0.0, 1.0); }
 float rect(vec2 p, vec2 a, vec2 b, float px){ vec2 q = min(p-a, b-p); return smoothstep(-px*0.5, px*0.5, min(q.x, q.y)); }
 void fragment(){

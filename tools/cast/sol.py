@@ -257,6 +257,16 @@ out=lambda c: nrm((c-CEN)/SK); GL=.40
 def spike(az,el,flow,L,wd,tk=None,lift=.35,drop=0.,col=HAIR,**k):
     """두피에서 솟아 flow 쪽으로 휘는 머리 다발"""
     r=on_scalp(az,el,.90); o=out(r); f=nrm(V(*flow)); a=r+o*L*lift*.55+f*L*.18; b_=r+o*L*lift*.85+f*L*.55+V(0,drop*.3*L,0); e=r+o*L*lift*.70+f*L+V(0,drop*L,0); return lock([r,a,b_,e],wd,tk or wd*.55,out,col=col,**k)
+# ---------- 바람을 받는 천: 재킷 자락, 소매 끝, 바지 밑단, 세모 자락
+i0,i1=[next(i for i,p in enumerate(parts) if p is q) for q in (tee,pants)]
+for i,p in enumerate(parts):
+    x,y,z=p.P.T; e=np.zeros(len(y))
+    if p.kind!=0: continue
+    if i0<i<i1:
+        arm=np.maximum(along(p.P,1),along(p.P,-1)); body_=abs(z)<.17; e=np.where(body_,ss(1.02,.78,y),ss(.30,.75,arm)*(arm<1.02)*.55)
+    elif i>=i1 and y.max()<.80: e=ss(.52,.32,y)*(y>.27)*.9
+    elif p.P[:,0].min()>.05 and y.max()<1.13: e=ss(1.09,.95,y)*1.1
+    p.extra=np.clip(e,0,1)
 hair0=len(parts)
 rng=np.random.default_rng(4)
 # 뒤로 뻗친 큰 가시: 위

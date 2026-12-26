@@ -17,7 +17,7 @@ var surf=1.
 var tick_=0.
 
 func _ready():
-	for n in ["jump","land","twice","flip","boost","pad","wisp","rail","no","push","zap","thunder","bam","evolve","ready","roar","hurt","dash","cure","clap","stage","cans","capsule","boing","splash","spin","crate","flap","skid","wall","charge","final","snack","sms","beat","ribbon","lamp","piece","snap","tadak","catch","drag"]: clip[n]=load("res://sound/%s.wav"%n)
+	for n in ["jump","land","twice","flip","boost","pad","wisp","rail","no","push","zap","thunder","bam","evolve","ready","roar","hurt","dash","cure","clap","stage","cans","capsule","boing","splash","spin","crate","flap","skid","wall","charge","final","snack","sms","beat","ribbon","lamp","piece","snap","tadak","catch","drag","swing0","swing1","smack","thud","crunch","boom","suck","glass"]: clip[n]=load("res://sound/%s.wav"%n)
 	for n in ["hero_go0","hero_go1","hero_evo","hero_hurt","hero_jump0","hero_jump1","hero_dash","hero_wow","pal1","pal2","pal3","pal4","cheer","die_boss"]: clip["v_"+n]=load("res://sound/v_%s.wav"%n)
 	for n in ["box","light","phone","kick","vend"]:
 		for q in ["cry_","die_"]: clip["v_"+q+n]=load("res://sound/v_%s%s.wav"%[q,n])
@@ -47,7 +47,7 @@ func _ready():
 	fanfare.stream.loop=false
 	fanfare.volume_db=-6.
 	add_child(fanfare)
-	for i in 12:
+	for i in 20:
 		pool.append(AudioStreamPlayer.new())
 		add_child(pool[i])
 
@@ -70,6 +70,19 @@ func hit(n,db=0.,pitch=1.):
 	p.volume_db=db
 	p.pitch_scale=pitch
 	p.play()
+
+# 한 방은 닿는 소리, 무게, 울림을 겹친다. 셀수록 겹이 늘고, 그 직전에 음악이 숨을 죽인다.
+var gasp=0.
+func smash(tier,how=""):
+	var p=randf_range(.92,1.08)
+	hit("smack",[-11.,-6.,-3.][tier],p*[1.25,1.05,.92][tier])
+	if how=="board": hit("catch",-7.,.8*p)
+	if tier>0: hit("thud",[0.,-5.,-1.][tier],p*[1.,1.1,.9][tier])
+	if tier>1:
+		hit("crunch",-6.,p)
+		hit("boom",-4.,p)
+		gasp=.55
+	elif tier==1: gasp=maxf(gasp,.16)
 
 func voice(n,db=0.):
 	if not begun or DisplayServer.get_name()=="headless": return
@@ -152,6 +165,7 @@ func run(dt):
 	if begun and DisplayServer.get_name()!="headless":
 		if mood>0. and not fight_.playing: fight_.play()
 		elif mood<=0. and fight_.playing: fight_.stop()
-	var low=1.-(1. if game.cinema.on and game.cinema.kind!="intro" else .88)*clampf(duck*1.7,0.,1.)
+	gasp=maxf(0.,gasp-dt)
+	var low=(1.-.75*clampf(gasp*5.,0.,1.))*(1.-(1. if game.cinema.on and game.cinema.kind!="intro" else .88)*clampf(duck*1.7,0.,1.))
 	music.volume_db=linear_to_db(maxf(.0001,.30*(1.-mood)*low))
 	fight_.volume_db=linear_to_db(maxf(.0001,.34*mood*low))

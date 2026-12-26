@@ -4,7 +4,7 @@ const Town=preload("res://town.gd")
 const Rider=preload("res://rider.gd")
 const Hero=preload("res://hero.gd")
 const Kit=preload("res://kit.gd")
-const VERSION="v2.2"
+const VERSION="v2.3"
 var town
 var rider
 var hero
@@ -44,6 +44,7 @@ var fine=true
 var pad_t=0.
 var ghost=[]
 var fight
+var impact
 var crowd
 var stop=0.       # 때린 순간 잠깐 멈칫
 var slowmo=0.     # 진화와 결정타 장면
@@ -121,6 +122,9 @@ func _ready():
 	hero=Hero.new()
 	add_child(hero)
 	rider.did.connect(on_did)
+	impact=load("res://impact.gd").new()
+	add_child(impact)
+	impact.setup(self)
 	fight=load("res://fight.gd").new()
 	add_child(fight)
 	fight.setup(self)
@@ -408,7 +412,12 @@ func on_did(what,data):
 			hero.ollie=9.
 			shake=maxf(shake,data*.7)
 			puff(rider.pos,int(3+data*10),Color("d8d0ea"),1.5+data*4.,.24)
-			hero.thump=clampf(data*1.3,.2,1.)
+			hero.thump=clampf(data*1.6,.2,1.)
+			if data>.45: stars(rider.pos+rider.n*.08-rider.ahead*.4,4+int(data*7.),-rider.ahead+Vector3.UP*.4)
+			if data>.85 and rider.n.y>.9:
+				impact.crater(rider.pos,.85)
+				audio.hit("crunch",-9.,1.1)
+				shake=maxf(shake,.8)
 			if combo.size()>=3 and data<.62 and randf()<.6: hero.play("nose" if randf()<.5 else "yes")
 			if data>.45:
 				fight.rings.append([rider.pos+rider.n*.08,rider.n,0.,.32,1.6+data*2.4,"ffffff",.22])
@@ -429,6 +438,7 @@ func on_did(what,data):
 			hero.pop=1.
 			hero.ollie=0.
 			fight.pal_hop=1.
+			fight.upper()
 			if data:
 				hero.plant=.3
 				shout("탓!","fff3d6")
@@ -580,6 +590,7 @@ func step(real):
 	mono=maxf(0.,mono-real)
 	push_cam=push_cam*exp(-real*9.)
 	pace_now=.06 if stop>0. else (.25 if slowmo>.25 else 1.-.75*slowmo/.25)
+	if fight.staged: pace_now=1.     # 필살기 무대에서는 동네가 쉬고 장면만 제 속도로 흐른다
 	kick=move_toward(kick,0.,real*3.2)
 	var delta=real*pace_now
 	t+=delta
@@ -593,8 +604,10 @@ func step(real):
 	rider.wish=(look*-a.y+side*a.x) if mode=="play" else Vector3.ZERO
 	if t>.3:
 		var n=ceili(delta/.0168)
-		for i in n: rider.tick(delta/n)
+		if not fight.staged:
+			for i in n: rider.tick(delta/n)
 	touch_things(delta)
+	impact.run(delta,real)
 	place(delta)
 	hours(delta)
 	season(delta)
@@ -612,7 +625,8 @@ func step(real):
 	crowd.run(delta)
 	trains(delta)
 	watch(real,delta)
-	fight.pals[fight.stage].direct(cam_at,fight.stage)
+	if fight.staged: fight.duo.run(1.-fight.fin/fight.FIN)
+	else: fight.pals[fight.stage].direct(cam_at,fight.stage)
 	var wash=Vector3(1.,.997,.978)*when.x+Vector3(1.,.913,.86)*when.y+Vector3(.86,.91,1.)*when.z
 	for actor in [hero.doll,fight.pals[fight.stage]]: actor.shade("wash",wash)
 	tally(real)
@@ -729,7 +743,7 @@ func hours(dt):
 	C.set_shader_parameter("lamp",lamp)
 	C.set_shader_parameter("sky_lo",mix3.call("e4f2ee","f6b48a","9a70b0").lerp(Color("fff5d9"),morning).lerp(Color("c699cd"),evening).lerp(Color("bccad7"),rainy*.72))
 	C.set_shader_parameter("sky_hi",mix3.call("68b7e9","9085bb","202958").lerp(Color("b6dbef"),morning).lerp(Color("ed9b87"),late*.45).lerp(Color("768aab"),rainy*.7))
-	C.set_shader_parameter("dim",dim)
+	C.set_shader_parameter("dim",0. if fight.staged else dim)
 	town.leaf_mat.set_shader_parameter("day",(1.-lamp)*(1.-rainy))
 	town.puddles.material_override.set_shader_parameter("lamp",lamp)
 	film.material.set_shader_parameter("mood",Vector3(1.04,1.02,.96)*when.x+Vector3(1.10,.97,.90)*when.y+Vector3(.92,.97,1.10)*when.z)
@@ -816,7 +830,7 @@ func place(delta):
 		hero.rotate_object_local(Vector3.UP,wrapf(aim-.8,-PI,PI)*smoothstep(0.,1.,hero.glance))
 	hero.mount=fight.saddle
 	if hero.mount>.001:
-		hero.position+=Vector3.UP*hero.mount*(.80+.046*sin(fight.t*11.))
+		hero.position+=Vector3.UP*hero.mount*(1.07+.046*sin(fight.t*11.))
 	hero.board.visible=hero.mount<.35
 	# Change the drawing cadence, never the physics or follow camera.
 	var period=acting_period()
@@ -834,10 +848,12 @@ func place(delta):
 			hero.catch_=false
 			audio.hit("catch",-6.,randf_range(.95,1.1))
 	smear=maxf(0.,smear-delta*5.)
-	hero.scale=Vector3(1.-.16*smear,1.-.10*smear,1.+.55*smear)
+	var press=hero.thump*hero.thump*cos((1.-hero.thump)*9.)
+	hero.scale=Vector3(1.-.16*smear+.10*press,1.-.10*smear-.17*press,1.+.55*smear+.10*press)
 	hero.talking=audio.speaking()
 	hero.flutter(delta,cam_at,rider.v)
 	hero.strokes(delta,cam_at,rider)
+	hero.paint.visible=not fight.staged
 	# 인물이 건물 그늘에 들면 통째로 어두워진다.
 	sun_t-=delta
 	if sun_t<=0. and rider.space!=null:
@@ -970,6 +986,10 @@ func watch(real,delta):
 		var back=smoothstep(.90,1.,f)
 		from=at_.lerp(from,back)
 		cam.look_at_from_position(from,(o3-Vector3(sin(yaw),0,cos(yaw))*(0. if f<.62 else 2.)).lerp(cam_target+Vector3(0,.15,0),back))
+	if impact.focus_t>0. and fight.fin<=0. and not cinema.on:
+		var near_view=impact.view(from,cam_target+Vector3(0,.15,0))
+		from=near_view[0]
+		cam.look_at_from_position(from,near_view[1])
 	if push_cam.length()>.01:
 		from+=push_cam
 		cam.position=from
@@ -1090,9 +1110,15 @@ func _unhandled_key_input(e):
 		else: rider.hold=false
 	elif e.pressed:
 		if cinema.on: return cinema.skip()
-		if e.keycode in [KEY_TAB,KEY_B,KEY_ESCAPE] and mode=="play": return menu.close() if menu.open=="bag" else menu.show_("bag")
+		if e.keycode in [KEY_TAB,KEY_B,KEY_ESCAPE] and mode=="play":
+			if menu.open=="bag": menu.close()
+			else: menu.show_("bag")
+			return
 		if menu.open!="": return
-		if mode=="title": return start_timed() if e.keycode in [KEY_T,KEY_3] else start()
+		if mode=="title":
+			if e.keycode in [KEY_T,KEY_3]: start_timed()
+			else: start()
+			return
 		match e.keycode:
 			KEY_SHIFT,KEY_J,KEY_E: press_trick()
 			KEY_K,KEY_F,KEY_Q: press_pal()

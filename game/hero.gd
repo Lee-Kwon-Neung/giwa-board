@@ -29,7 +29,6 @@ var act_w=0.
 var facing=0.     # 0이면 옆, 1이면 앞을 본다
 var hands=[Vector3.ZERO,Vector3.ZERO]
 var roll_w=0.
-const LOOK={"skin":"ffd0a5","hair":"232c66","streak":"ffd23f","style":"hero","lively":true,"wear":"hero","top":"ffc21f","trim":"1c2350","tee":"ffffff","scarf":"f03a30","bottom":"2a3466","shoe":"f03a30","face":0}
 
 func part(f,parent):
 	var k=Kit.new()
@@ -74,7 +73,7 @@ func _ready():
 		for i in 9: k.ball(Vector3(sin(i*2.)*.1,.05,.35+i*.2),.2-.019*i,["7ff4ff","ffffff","5fa8ff"][i%3],9,7,5),board)
 	flame.visible=false
 	rig.add_child(doll)
-	doll.dress(LOOK,true,false)
+	doll.dress({})
 	# 길게 휘날리는 빨간 목도리
 	for q in [[Vector3(-.115,.385,.045),.060,13,"e0303a",.085],[Vector3(-.115,.385,-.035),.052,11,"cf2834",.080]]:
 		var m=MeshInstance3D.new()
@@ -91,9 +90,47 @@ func _ready():
 		edge.albedo_color=Color("3a0914")
 		var dark=mat.duplicate()
 		dark.albedo_color=Color("a01a2c")
-		ribbons.append({"m":m,"at":q[0],"w":q[1],"pts":a,"old":a.duplicate(),"mat":mat,"edge":edge,"dark":dark,"l":q[4],"fresh":true})
+		ribbons.append({"m":m,"at":q[0],"w":q[1],"pts":a,"old":a.duplicate(),"mat":mat,"edge":edge,"dark":dark,"l":q[4],"fresh":true,"nose":null})
 
 const MOODS=[[0,0],[7,0],[0,7],[3,0],[8,0],[0,8],[7,9],[9,5],[0,3],[8,7],[3,7],[10,8]]
+# 필살기 장면: 자세를 직접 받아 그대로 놓는다. duo.gd가 부른다.
+func staged(p):
+	var L=Doll.len_
+	var j=PackedVector3Array()
+	j.resize(18)
+	var up=p.up.normalized()
+	var hp=Vector3(0,.72,0)
+	j[J.PELVIS]=hp
+	j[J.NECK]=hp+up*L.spine
+	j[J.SPINE]=(hp+j[J.NECK])*.5
+	j[J.HEAD]=j[J.NECK]+up.lerp(Vector3.UP,.5).normalized()*.10
+	var side=Basis(Vector3.UP,p.tw)*Vector3(0,0,1)
+	var hs=Basis(Vector3.UP,p.tw*.25)*Vector3(0,0,1)
+	for i in 2:
+		var z=-1. if i==0 else 1.
+		var u=j[J.NECK]+side*z*L.shoulder-up*.05
+		j[[J.UL,J.UR][i]]=u
+		var e=knee(u,u+p.h[i],L.arm,L.fore,Vector3(-.6,-.5,z*.5))
+		j[[J.LL,J.LR][i]]=e[0]
+		j[[J.WL,J.WR][i]]=e[1]
+		var h=hp+hs*z*.085+Vector3(0,-.03,0)
+		j[[J.HL,J.HR][i]]=h
+		var f=knee(h,h+p.f[i],L.thigh*Doll.LEG,L.shin*Doll.LEG,Vector3(1,.2,z*.25))
+		j[[J.KL,J.KR][i]]=f[0]
+		j[[J.AL,J.AR][i]]=f[1]
+		var toe=(f[1]-f[0]).normalized()
+		j[[J.BL,J.BR][i]]=f[1]+(Vector3(1,0,z*.15).slide(toe).normalized())*.13
+		doll.hand(i,1.)
+	doll.transform=Transform3D.IDENTITY
+	doll.look=Vector3(1,.02,0)
+	doll.apply(j)
+	cell=p.e
+	lips=p.m
+	gaze=Vector2.ZERO
+	prev=null
+	doll.sway=Vector3(-.5,.15+.1*sin(t*30.),.1*sin(t*23.))
+	hip_at=doll.global_transform*Transform3D(Basis(doll.sk.get_bone_pose_rotation(Doll.CHEST)),hp)
+
 func play(n,at=0.):
 	if n=="cast":
 		point=.72
@@ -441,7 +478,7 @@ func pose(dt,r):
 		for i in 2:
 			var hip=j[[J.HL,J.HR][i]]
 			var side_sign=1. if i==1 else -1.
-			var legs=knee(hip,hip+Vector3(side_sign*.31,-.40,.03),L.thigh,L.shin,Vector3(side_sign*.35,0,-1))
+			var legs=knee(hip,hip+Vector3(side_sign*.17,-.46,.10-.16*side_sign),L.thigh*Doll.LEG,L.shin*Doll.LEG,Vector3(side_sign*.55,.1,-1))   # 등을 딛고 반쯤 일어선 기수
 			for idx in 3:
 				var joint=[[J.KL,J.AL,J.BL],[J.KR,J.AR,J.BR]][i][idx]
 				j[joint]=j[joint].lerp(legs[mini(idx,1)]+(Vector3.FORWARD*.13 if idx==2 else Vector3.ZERO),mount)
@@ -646,45 +683,71 @@ var hip_at=Transform3D.IDENTITY
 
 func flutter(dt,cam,vel):
 	doll.face(cam,cell,lips,gaze,1. if cell==5 else 0.)
+	doll.shade("gust",(-vel*.055+hip_at.basis.z.normalized()*.25*sin(t*2.3)).limit_length(1.25)+Vector3(.12*sin(t*1.7),.10,.12*cos(t*1.3)))
 	for r in ribbons:
 		var a=hip_at*r.at
 		var pts=r.pts
-		if r.fresh or pts[0].distance_to(a)>4.:
+		# 바람: 달린 반대쪽으로 불고, 느리면 등 뒤로 늘어진다.
+		var fwd=hip_at.basis.x.normalized()
+		var blow=-vel*.62-fwd*(1.2+sin(3.2*t)*.5)+hip_at.basis.z.normalized()*(.9*sin(1.7*t+r.w*60.))
+		if r.fresh or pts[0].distance_to(a)>1.6 or (r.nose!=null and r.nose.dot(fwd)<-.2):
+			# 컷이 바뀌어 자리가 튀면 바람결을 따라 미리 휘어 놓는다.
+			var way=(blow.normalized()*minf(1.,.35+vel.length()*.12)+Vector3.DOWN*maxf(.15,.8-vel.length()*.11)).normalized()
 			for i in pts.size():
-				pts[i]=a-Vector3(0,i*r.l,0)
+				pts[i]=a+way*i*r.l-fwd*.06*minf(1.,i)
 				r.old[i]=pts[i]
 			r.fresh=false
+		r.nose=fwd
 		pts[0]=a
-		var blow=-vel*.42-hip_at.basis.x.normalized()*(1.7+sin(3.2*t))+hip_at.basis.z.normalized()*(.9*sin(1.7*t+r.w*60.))+Vector3(sin(t*7.),.4+sin(t*6.3)*1.2,cos(t*6.1))*(1.+vel.length()*.13)
-		for i in range(1,pts.size()):
+		pts[1]=a+(-fwd*.85+Vector3.UP*.12).normalized()*r.l     # 목 뒤에서 나온다
+		for i in range(2,pts.size()):
 			var q=pts[i]
-			pts[i]=q+(q-r.old[i])*.86+(blow+Vector3(0,-6.,0))*dt*dt*7.
+			var u=float(i)/pts.size()
+			var flick=Vector3(sin(t*7.),.4+sin(t*6.3-i*.7)*1.2,cos(t*6.1-i*.5))*(1.+vel.length()*.13)
+			pts[i]=q+(q-r.old[i])*.86+(blow+flick*(.4+u)+Vector3(0,-6.,0))*dt*dt*7.
 			r.old[i]=q
-		for i in range(1,pts.size()-1): pts[i]=pts[i].lerp((pts[i-1]+pts[i+1])*.5,.30)   # 꺾이지 않고 부드럽게 휜다
+		for i in range(2,pts.size()-1): pts[i]=pts[i].lerp((pts[i-1]+pts[i+1])*.5,.30)   # 꺾이지 않고 부드럽게 휜다
 		for k in 3:
 			for i in range(1,pts.size()):
 				var d=pts[i]-pts[i-1]
 				pts[i]=pts[i-1]+d.normalized()*r.l if d.length()>.0001 else pts[i-1]-Vector3(0,r.l,0)
+		# 천의 결: 물결이 끝으로 갈수록 커지고, 폭은 비틀리며 좁아졌다 넓어진다.
+		var n=pts.size()
+		var gale=clampf(vel.length()/14.,.15,1.)
+		var A=[]
+		var W=[]
+		var turn_=[]
+		for i in n:
+			var d=(pts[mini(i+1,n-1)]-pts[maxi(i-1,0)]).normalized()
+			var eye=(cam-pts[i]).normalized()
+			var flat_=d.cross(eye).normalized()
+			var u=float(i)/(n-1)
+			var ph=u*(6.5+r.w*30.)-t*(5.+9.*gale)+r.w*90.
+			A.append(pts[i]+flat_*sin(ph)*(.014+.050*gale)*smoothstep(.06,.6,u))
+			var tw=cos(ph*.8+.9)             # 1이면 넓은 면, 0에 가까우면 모로 선 천
+			turn_.append(tw)
+			W.append(flat_*r.w*(1.+.12*sin(i*PI/n))*(.42+.58*absf(tw))*(1.-.80*smoothstep(.66,1.,u)))
 		var im=r.m.mesh
 		im.clear_surfaces()
 		for pass_ in 3:
 			im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP,[r.edge,r.mat,r.dark][pass_])
-			for i in pts.size():
-				var d=(pts[mini(i+1,pts.size()-1)]-pts[maxi(i-1,0)]).normalized()
-				var side=d.cross((cam-pts[i]).normalized()).normalized()
-				var w=r.w*(1.+.16*sin(i*PI/pts.size()))*(1.-.62*smoothstep(.71,1.,float(i)/(pts.size()-1)))+(.008 if pass_==0 else 0.)
-				var back=(pts[i]-cam).normalized()*(.012 if pass_==0 else 0.)
-				var e=d*(.008 if pass_==0 and i==pts.size()-1 else 0.)
-				if pass_==2:
-					# 접힌 쪽의 그늘: 물결을 따라 폭이 바뀐다.
-					var u=float(i)/(pts.size()-1)
-					var cut=clampf(.15+.75*sin(u*7.-t*5.+r.w*90.),-.55,.95)
-					back=(cam-pts[i]).normalized()*.006
-					im.surface_add_vertex(pts[i]+side*w*cut+back)
-					im.surface_add_vertex(pts[i]-side*w*.985+back)
-					continue
-				im.surface_add_vertex(pts[i]+side*w+back+e)
-				im.surface_add_vertex(pts[i]-side*w+back+e)
+			for i in n:
+				var side=W[i]
+				var o=A[i]
+				var toward=(cam-o).normalized()
+				if pass_==0:
+					var fat=side.normalized()*.009
+					var e=(o-A[maxi(i-1,0)]).normalized()*(.010 if i==n-1 else 0.)-toward*.012
+					im.surface_add_vertex(o+side+fat+e)
+					im.surface_add_vertex(o-side-fat+e)
+				elif pass_==1:
+					im.surface_add_vertex(o+side)
+					im.surface_add_vertex(o-side)
+				else:
+					# 뒤집힌 면과 접힌 골은 어둡다.
+					var cut=clampf(-.75+1.7*smoothstep(.35,-.35,turn_[i]),-.75,.98)
+					im.surface_add_vertex(o+side*cut+toward*.006)
+					im.surface_add_vertex(o-side*.985+toward*.006)
 			im.surface_end()
 
 # 잔상: 지금 자세를 한 가지 색으로 찍어 둔다.

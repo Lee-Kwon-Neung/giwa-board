@@ -1,23 +1,14 @@
 extends Node3D
 # 동네 사람들. 길을 돌고, 서서 놀고, 보드가 휙 지나가면 놀라고, 멋진 묘기에는 응원하고, 몬스터가 오면 피한다.
 const Doll=preload("res://doll.gd")
-const PEOPLE=[
-{"wear":"shirt","top":"f4f4fa","legs":"skirt","bottom":"3a4a8a","hair":"5a3a4a","style":"tail","face":4,"bag":"ff8ab8","shoe":"6a4a4a","sock":"ffffff"},
-{"wear":"shirt","top":"8fd86a","hood":"6fbe50","legs":"pants","bottom":"4a4f7a","hair":"3a3450","style":"short","face":6,"shoe":"ffffff"},
-{"wear":"coat","top":"3a4270","legs":"slacks","bottom":"2f3350","hair":"3a3a4c","style":"short","face":6,"glasses":"2a2438","shoe":"4a3434"},
-{"wear":"tshirt","top":"ff5fa8","legs":"pants","bottom":"3a3060","hair":"7fd8f4","style":"long","face":4,"cap":"3a3060","shoe":"ffe14a"},
-{"wear":"shirt","top":"c86ab8","legs":"slacks","bottom":"7a6a9a","hair":"c4c0d0","style":"perm","face":8,"shoe":"8a6ab8","small":.92},
-{"wear":"coat","top":"6a7ac0","tee":"f0e6d0","legs":"slacks","bottom":"4a4a64","hair":"dcd8e4","style":"bald","face":8,"shoe":"5a4a4a","small":.97},
-{"wear":"tshirt","top":"ffb84a","legs":"slacks","bottom":"3f5fa8","hair":"6a4636","style":"bob","face":6,"apron":"ffffff","shoe":"ffffff"},
-{"wear":"shirt","top":"4fc8c0","legs":"skirt","bottom":"fff0d8","hair":"7a4c38","style":"long","face":4,"shoe":"ff8a8a"},
-{"wear":"tshirt","top":"ffe14a","legs":"shorts","bottom":"4a7fd8","hair":"4a363c","style":"short","face":10,"cap":"ff5a5a","shoe":"ffffff","small":.74},
-{"wear":"jacket","top":"2fb8a0","hem":"1f7a6c","legs":"pants","bottom":"333a4c","hair":"3a3450","style":"short","face":6,"helmet":"3fe0c0","shoe":"3a3450","bag":"2fb8a0"},
-{"wear":"tshirt","top":"ff9ac8","legs":"skirt","bottom":"b08aff","hair":"9a5a34","style":"tail","face":10,"shoe":"ffffff","small":.72}]
+# 모습은 tools/cast/people.py가 굽는다: 여학생, 후드 청년, 회사원, 노래방 언니, 할머니, 할아버지, 가게 주인, 나들이 언니, 꼬마, 배달 기사, 양갈래 꼬마
+const PEOPLE=[{"id":"p0"},{"id":"p1","small":1.05},{"id":"p2","small":1.09},{"id":"p3","small":1.03},{"id":"p4","small":.97},{"id":"p5","small":1.03},{"id":"p6","small":1.02},{"id":"p7","small":1.03},{"id":"p8","small":.76},{"id":"p9","small":1.07},{"id":"p10","small":.74}]
 const WOW=["우와!","멋지다!","최고!","대박!","나이스!"]
 const EEK=["어머!","으악!","깜짝이야!","살살 가!","어이쿠!"]
 var game
 var all=[]
 var tick=0
+var light=Vector4(1,1,1,0)
 var friends={}       # 구해 준 이웃. 다음에 켜도 기억한다
 const SNACK=["쫀득이","별사탕","컵볶이","꽈배기","얼음 쭈쭈","달고나"]
 const THANK=["구해 줘서 고마워!","살았다! 고마워!","너 진짜 멋있다!"]
@@ -38,7 +29,7 @@ func setup(g):
 func add(look,d):
 	var o=Doll.new()
 	add_child(o)
-	o.dress(look,false)
+	o.dress(look)
 	o.scale=Vector3.ONE*look.get("small",1.)*1.10
 	d.o=o
 	d.t=randf()*5.
@@ -94,6 +85,10 @@ func cheer():
 
 func run(dt):
 	tick+=1
+	if tick%20==1:
+		var w=game.when
+		var c=Vector3(1.,.997,.978)*w.x+Vector3(1.,.913,.86)*w.y+Vector3(.86,.91,1.)*w.z
+		light=(Vector4(c.x,c.y,c.z,game.Kit.CEL.get_shader_parameter("lamp"))*50.).round()/50.
 	var p=game.rider.pos
 	var eye=game.cam_at
 	var fwd=-game.cam.global_basis.z
@@ -151,6 +146,19 @@ func run(dt):
 		if d.hold<(1./24. if far<14. else (1./14. if far<26. else 1./7.)): continue
 		var dt2=d.hold
 		d.hold=0.
+		var mat=o.body.get_surface_override_material(0)
+		if far<18.:
+			if mat.next_pass==null: mat.next_pass=d.line
+			d.wink=d.get("wink",randf()*4.)-dt2
+			if d.wink<-.12: d.wink=randf_range(1.8,4.5)
+			o.mood(1. if d.wink<0. else 0.,1. if d.act in ["yes","throw","dance"] else 0.)
+		elif mat.next_pass!=null:
+			d.line=mat.next_pass
+			mat.next_pass=null
+		if d.get("lit",Vector4.ZERO)!=light:
+			d.lit=light
+			mat.set_shader_parameter("wash",Vector3(light.x,light.y,light.z))
+			mat.set_shader_parameter("lamp",light.w)
 		var j
 		if d.act!="":
 			d.act_t+=dt2

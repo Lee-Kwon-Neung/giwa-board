@@ -1,10 +1,10 @@
 extends Node3D
-# 사람 몸. 관절 자리 18개를 받아 매끈한 몸(shapes.gd)의 뼈를 놓는다. 앞은 +x, 발은 y 0.
+# 사람 몸. 관절 자리 18개를 받아 매끈한 몸(cast.gd)의 뼈를 놓는다. 앞은 +x, 발은 y 0.
 # 동작은 art/moves.bin (Quaternius Universal Animation Library, CC0)에서 관절 자리만 가져온 것이다.
 const Kit=preload("res://kit.gd")
-const Shapes=preload("res://shapes.gd")
 const Cast=preload("res://cast.gd")
 enum {HIP,CHEST,HEAD,AL,FL,HL,AR,FR,HR,TL,SL,OL,TR,SR,OR,SWING,COAT}
+const BIND=[Vector3(0.0, 0.74, 0.0), Vector3(0.0, 0.935, 0.0), Vector3(0.0, 1.13, 0.0), Vector3(0.0, 1.17, 0.0), Vector3(0.0, 1.085, -0.15), Vector3(0.0, 0.9536, -0.3448), Vector3(0.0, 0.8305, -0.5272), Vector3(0.0, 1.085, 0.15), Vector3(0.0, 0.9536, 0.3448), Vector3(0.0, 0.8305, 0.5272), Vector3(0.0, 0.71, -0.085), Vector3(0.012, 0.4, -0.112), Vector3(0.0, 0.1, -0.128), Vector3(0.13, 0.04, -0.128), Vector3(0.0, 0.71, 0.085), Vector3(0.012, 0.4, 0.112), Vector3(0.0, 0.1, 0.128), Vector3(0.13, 0.04, 0.128)]   # 몸을 구울 때의 관절 자리. tools/cast/frame.py와 같다
 enum J {PELVIS,SPINE,NECK,HEAD,UL,LL,WL,UR,LR,WR,HL,KL,AL,BL,HR,KR,AR,BR}
 static var clips={}
 static var blob=PackedByteArray()
@@ -49,7 +49,7 @@ static func mix_(a,b,k):
 # 자료의 관절을 이 몸의 길이로 옮긴다. 방향은 그대로 두고 길이만 바꾼다.
 const LINKS=[[J.NECK,J.PELVIS],[J.HEAD,J.NECK],[J.UL,J.NECK],[J.LL,J.UL],[J.WL,J.LL],[J.UR,J.NECK],[J.LR,J.UR],[J.WR,J.LR],[J.HL,J.PELVIS],[J.KL,J.HL],[J.AL,J.KL],[J.BL,J.AL],[J.HR,J.PELVIS],[J.KR,J.HR],[J.AR,J.KR],[J.BR,J.AR]]
 static func fit(c,sit=false,leg=1.):
-	var B=Shapes.bind
+	var B=BIND
 	var o=PackedVector3Array()
 	o.resize(18)
 	o[0]=c[0]
@@ -64,71 +64,19 @@ const LEG=1.10      # 주인공은 다리가 길다
 var big={}          # 뼈마다 키우는 정도: 머리, 손, 발은 크게
 
 # 옷차림: skin hair style wear(jacket shirt tshirt coat) top sleeve bottom legs(pants slacks shorts skirt) shoe ...
-func dress(l,own=true,low=true):
-	hero_=l.get("wear","")=="hero"
+func dress(l):
+	who=l.get("id","sol")
+	hero_=who=="sol"
 	load_moves()
-	Shapes.open()
-	var B=Shapes.bind
+	var B=BIND
 	len_={"arm":B[4].distance_to(B[5]),"fore":B[5].distance_to(B[6]),"thigh":B[10].distance_to(B[11]),"shin":B[11].distance_to(B[12]),"spine":B[0].distance_to(B[2]),"shoulder":B[4].distance_to(B[7])*.5}
 	var idle=clip("idle",0.)
 	ankle=minf(idle[J.AL].y,idle[J.AR].y)
-	var k=Shapes.new()
-	var z="_lo" if low else ""
-	var skin=l.get("skin","ffc79c")
-	var face=int(l.get("face",4))
-	if hero_: return finish(null,own)
-	k.add("head"+z,skin,17,1.,face)
-	k.add("hair_"+("under" if l.has("cap") or l.has("helmet") else l.get("style","short"))+z,l.get("hair","3a3048"),10)
-	k.add("hand"+z,skin,0,.8)
-	if l.has("glove"): k.add("glove"+z,l.glove,0,.6)
-	var top=l.get("top","5fb8f0")
-	match l.get("wear","shirt"):
-		"jacket":
-			k.add("jacket"+z,top)
-			k.add("tee"+z,l.get("tee","ffffff"))
-			k.add("hood"+z,l.get("hood",top))
-			k.add("hem"+z,l.get("hem",top),0,.7)
-			k.add("cuff"+z,l.get("hem",top),0,.7)
-		"tshirt":
-			k.add("tshirt"+z,top)
-			k.add("arms"+z,skin,0,.8)
-		"coat":
-			k.add("coat"+z,top)
-			k.add("tee"+z,l.get("tee","ffffff"))
-		_:
-			k.add("shirt"+z,top)
-			if l.has("hood"): k.add("hood"+z,l.hood)
-	var pants=l.get("bottom","4a5688")
-	var kind=l.get("legs","slacks")
-	if kind in ["shorts","skirt"]:
-		k.add("legs"+z,skin,0,.8)
-		k.add("sock"+z,l.get("sock","ffffff"),0,.7)
-	k.add(kind+(z if kind!="cargo" else ""),pants)
-	if kind=="cargo": k.add("pocket",l.get("pocket",pants),0,.8)
-	if kind in ["pants","cargo"]: k.add("cuffleg"+z,l.get("ankle",pants),0,.7)
-	k.add("shoe"+z,l.get("shoe","ffffff"))
-	k.add("sole"+z,l.get("sole","ffffff"),0,.8)
-	if l.has("shoe2"): k.add("trim"+z,l.shoe2,0,.5)
-	for q in ["apron","bag","cap","helmet","glasses"]:
-		if l.has(q): k.add(q+z,l[q],0,1. if q!="glasses" else .4)
-	if l.has("helmet"): k.add("visor"+z,"8fe0ff",9,.6)
-	if l.has("phones"):
-		k.add("phones",l.phones,0,.7)
-		k.add("phonelight","7ff4ff",9,.3)
-	if l.has("streak"): k.add("streak",l.streak,10,.8)
-	if l.has("mp3"):
-		k.add("mp3",l.mp3,0,.5)
-		k.add("mp3face","9affb0",9,.2)
-		k.add("band",l.band,0,.5)
-	if l.has("neon"):
-		k.add("neon",l.neon,9,.45)
-		k.add("emblem",l.get("emblem","ffe14a"),9,.6)
-	return finish(k,own)
+	return finish()
+var who="sol"
 
-static func pants_(l): return l.get("bottom","262d52")
-
-func finish(k,own):
-	var B=Shapes.bind
+func finish():
+	var B=BIND
 	if rests.is_empty():
 		# 구울 때의 자세를 한 번 입혀서 뼈의 제자리를 얻는다.
 		sk=Skeleton3D.new()
@@ -136,13 +84,9 @@ func finish(k,own):
 		apply(PackedVector3Array(B))
 		for i in 17: rests.append(Transform3D(Basis(sk.get_bone_pose_rotation(i)),sk.get_bone_pose_position(i)))
 		sk.free()
-	if hero_:
-		sk=Cast.puppet("sol",rests)
-		body=sk.get_meta("body")
-		keys=range(body.mesh.get_blend_shape_count()).map(func(i): return String(body.mesh.get_blend_shape_name(i)))
-	else:
-		sk=k.puppet(rests,own)
-		body=sk.get_meta("body")
+	sk=Cast.puppet(who,rests)
+	body=sk.get_meta("body")
+	keys=range(body.mesh.get_blend_shape_count()).map(func(i): return String(body.mesh.get_blend_shape_name(i)))
 	add_child(sk)
 	if hero_: big={HIP:Vector3.ONE}   # 뼈 길이만 늘인다. 굵기는 몸에 이미 들어 있다.
 	apply(PackedVector3Array(B))
@@ -224,8 +168,12 @@ func hand(i,v):
 	var n=["FistL","FistR"][i]
 	if keys.has(n): body.set_blend_shape_value(keys.find(n),v)
 
-func shade(name_,v):
-	if hero_: Cast.shade(body,name_,v)
-	else:
-		var m=body.get_surface_override_material(0)
-		if m!=null: m.set_shader_parameter(name_,v)
+func shade(name_,v): Cast.shade(body,name_,v)
+
+# 동네 사람: 가끔 눈을 깜빡이고, 반가우면 웃는다.
+func mood(blink,joy):
+	for q in [["Blink",blink],["Joy",joy]]:
+		if act.get(q[0],0.)==q[1]: continue
+		act[q[0]]=q[1]
+		var i=keys.find(q[0])
+		if i>=0: body.set_blend_shape_value(i,q[1])

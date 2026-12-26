@@ -21,9 +21,9 @@ func setup(g):
 	game=g
 	body=Doll.new()
 	add_child(body)
-	body.dress({"wear":"jacket","top":"bfe8ff","hood":"8fd0ff","hem":"8fd0ff","tee":"e8fbff","legs":"pants","bottom":"7fb8f0","hair":"6aa8f0","style":"short","skin":"d8f4ff","shoe":"ffffff","face":6},true)
+	body.dress({})
 	body.scale=Vector3.ONE*1.05
-	body.shade("tint",Color(.55,.88,1.,.45))
+	body.shade("tint",Color(.55,.88,1.,.72))
 	var k=Kit.new()
 	k.hard=false
 	k.box(Vector3(0,.10,0),Vector3(1.25,.04,.32),"8fd0ff",0)

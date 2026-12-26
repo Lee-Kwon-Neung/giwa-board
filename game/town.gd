@@ -580,24 +580,167 @@ func light_road(pts):
 	rail(out,"네온 노선")
 	return out
 
+# 자동차: 단면을 이어 만든 둥근 차체. kind 0 승용차, 1 승합차. 앞은 +z.
+func curve_(keys,z):
+	for i in keys.size()-1:
+		if z<=keys[i+1][0] or i==keys.size()-2:
+			var a=keys[i]
+			var b=keys[i+1]
+			var u=clampf((z-a[0])/(b[0]-a[0]),0.,1.)
+			return lerpf(a[1],b[1],u*u*(3.-2.*u))
+	return 0.
+
 func car(xf,s,kind=0):
 	var keep=k.at
 	k.at=keep*xf
-	var l=4.2 if kind==0 else 4.8
-	k.hexa([q3(-.95,.32,l*.5),q3(.95,.32,l*.5),q3(.95,.32,-l*.5),q3(-.95,.32,-l*.5),q3(-.92,.88,l*.48),q3(.92,.88,l*.48),q3(.92,1.02,-l*.48),q3(-.92,1.02,-l*.48)],s,0)
-	if kind==0: k.hexa([q3(-.86,.9,1.15),q3(.86,.9,1.15),q3(.86,1.,-1.75),q3(-.86,1.,-1.75),q3(-.72,1.5,.45),q3(.72,1.5,.45),q3(.72,1.52,-1.25),q3(-.72,1.52,-1.25)],s,0)
-	else: k.box(q3(0,.95,-.2),q3(1.82,.95,4.1),s,0)
-	k.hard=false
-	for x in [-1,1]:
-		k.box(q3(x*.8 if kind==0 else x*.9,1.06 if kind==0 else 1.2,-.35),q3(.06 if kind else .1,.36 if kind==0 else .48,1.7),"2a2f52",0)
-		for z in [-l*.31,l*.31]:
-			k.tube(q3(x*.93-.1,.36,z),q3(x*.93+.1,.36,z),.36,.36,"26203a",0,12)
-			k.tube(q3(x*1.02-.02,.36,z),q3(x*1.02+.03,.36,z),.17,.17,"c8c8d8",0,8)
-		k.box(q3(x*.66,.6,l*.5-.02),q3(.36,.2,.06),"fff6d0",9)
-		k.box(q3(x*.7,.68,-l*.5+.0),q3(.32,.16,.06),"ff4a5a",9)
-	k.box(q3(0,1.02,1.02 if kind==0 else 1.88),q3(1.4,.4,.08),"2a2f52",0)
+	var van=kind==1
+	var L=2.1 if not van else 2.4
+	var W=.93 if not van else .95
+	var belt=.92 if not van else 1.14
+	var top=[[-L,.80],[-1.86,.98],[-1.32,1.05],[-.72,1.47],[-.15,1.53],[.30,1.49],[1.06,.99],[1.80,.87],[L,.66]] if not van else [[-L,1.72],[-2.25,1.92],[-1.,1.98],[1.0,1.96],[1.42,1.86],[2.02,1.14],[2.26,1.00],[L,.72]]
+	var plan=func(z): return W*(1.-.17*pow(absf(z)/L,7.))
+	var side=func(z,v): # 옆면: v 0 허리, 1 지붕 모서리
+		var t=curve_(top,z)
+		var up=clampf((t-belt)/.5,0.,1.)
+		var b=minf(belt,t-.05)
+		return Vector2(lerpf(plan.call(z)*.985,plan.call(z)-lerpf(.10,.24 if not van else .11,up),v),lerpf(b,t-.045,v))
+	var Z=[-L,-L+.03,-L+.10,-L+.24]
+	for i in 17: Z.append(lerpf(-L+.36,L-.36,i/16.))
+	Z.append_array([L-.24,L-.10,L-.03,L])
+	var rows=[]
+	for z in Z:
+		var e=smoothstep(L-.13,L,absf(z))    # 앞뒤 끝은 둥글게 말린다
+		var half=[]
+		var w=plan.call(z)*(1.-.07*e)
+		var a=side.call(z,0.)
+		var b=side.call(z,1.)
+		half.append(Vector2(w*.90,.27+.10*e))
+		half.append(Vector2(w*.985,.34+.07*e))
+		half.append(Vector2(w*1.01,.56))
+		half.append(Vector2(minf(a.x,w),a.y-.10*(1.-.4*e)))
+		half.append(Vector2(minf(a.x,w)*.985,a.y-.05*e))
+		half.append(Vector2(minf(b.x,w*.98),b.y-.05*e))
+		half.append(Vector2(minf(b.x,w*.98)-.07,b.y+.040-.05*e))
+		half.append(Vector2(minf(b.x,w)*.45,b.y+.056-.05*e))
+		var row=[]
+		for q in half: row.append(q3(-q.x,q.y,z))
+		half.reverse()
+		for q in half: row.append(q3(q.x,q.y,z))
+		rows.append(row)
 	k.hard=true
-	for x in [-.7,.7]: rail([q3(x,1.55 if kind==0 else 1.93,.4),q3(x,1.55 if kind==0 else 1.93,-1.2)],"차 지붕")
+	k.skin(rows,s)
+	# 앞뒤 막음
+	for e in [0,rows.size()-1]:
+		k.begin()
+		var row=rows[e]
+		var mid=q3(0,.56,Z[e]+(.025 if e else -.025))
+		for i in row.size()-1:
+			if e: k.tri(mid,row[i+1],row[i],k.c(s,0))
+			else: k.tri(mid,row[i],row[i+1],k.c(s,0))
+		k.done()
+	k.hard=false
+	var ink_=k.ink
+	var glass="27304f"
+	var shine="7fa6cc"
+	# 옆 유리: 기둥을 남기고 두 장, 위로 갈수록 기운다. 비스듬한 빛 한 줄.
+	var panes=[[-1.02,-.10,-.62,-.12],[-.02,.80,.0,.34]] if not van else [[-2.05,-.95,-2.02,-.95],[-.85,.45,-.85,.45],[.55,1.60,.55,1.34]]
+	for x in [-1.,1.]:
+		for p in panes:
+			var g=func(u,v,off):
+				var z=lerpf(lerpf(p[0],p[1],u),lerpf(p[2],p[3],u),v)
+				var q=side.call(z,.10+.76*v)
+				return q3(x*(q.x+off),q.y+.01,z)
+			k.ink=.5
+			k.begin()
+			for i in 3:
+				var q=[g.call(i/3.,0.,.014),g.call((i+1)/3.,0.,.014),g.call((i+1)/3.,1.,.014),g.call(i/3.,1.,.014)]
+				if x>0: q=[q[1],q[0],q[3],q[2]]
+				k.quad(q[0],q[1],q[2],q[3],k.c(glass,0))
+			k.done()
+			k.ink=0.
+			for h in [[.22,.36],[.42,.47]]:
+				var q=[g.call(h[0],.05,.022),g.call(h[1],.05,.022),g.call(h[1]+.22,.95,.022),g.call(h[0]+.22,.95,.022)]
+				if x>0: q=[q[1],q[0],q[3],q[2]]
+				k.quad(q[0],q[1],q[2],q[3],k.c(shine,0))
+	# 앞뒤 유리: 지붕 곡선을 그대로 따라간다.
+	for g_ in ([[.40,1.00,.012],[-.80,-1.26,.012]] if not van else [[1.46,1.98,.014],[-2.30,-2.36,.03]]):
+		if van and g_[0]<0.:
+			k.ink=.5
+			k.rbox(q3(0,1.20,-L-.01),q3(1.46,.50,.05),glass,0,.02)
+			continue
+		for layer in 2:
+			k.ink=.5 if layer==0 else 0.
+			k.begin()
+			for i in 4:
+				var f=func(u,x):
+					var z=lerpf(g_[0],g_[1],u)
+					var b=side.call(z,1.)
+					return q3(x*(b.x-.09),b.y+.052+g_[2]+.008*layer-.016*absf(x)*absf(x),z+signf(z)*(.012+.006*layer))
+				var x0=-.98
+				var x1=.98
+				if layer:
+					x0=-.55+.42*(i/4.)
+					x1=x0+.16
+				var q=[f.call(i/4.,x0),f.call(i/4.,x1),f.call((i+1)/4.,x1),f.call((i+1)/4.,x0)]
+				if (q[1]-q[0]).cross(q[2]-q[0]).y<0.: q=[q[1],q[0],q[3],q[2]]
+				k.quad(q[0],q[1],q[2],q[3],k.c([glass,shine][layer],0))
+			k.done()
+	k.ink=ink_
+	var axle=[-1.28,1.30] if not van else [-1.45,1.55]
+	for x in [-1.,1.]:
+		for z in axle:
+			# 바퀴집, 타이어, 은색 바퀴살
+			k.ink=0.
+			for i in 9:
+				var a0=PI*i/9.
+				var a1=PI*(i+1)/9.
+				var o=q3(x*(W+.012),.36,z)
+				var q=[o,o+q3(0,sin(a0)*.445,cos(a0)*.445),o+q3(0,sin(a1)*.445,cos(a1)*.445)]
+				k.tri(q[0],q[2] if x>0 else q[1],q[1] if x>0 else q[2],k.c("1a1626",0))
+			k.ink=ink_
+			k.tube(q3(x*(W-.17),.35,z),q3(x*(W+.045),.35,z),.35,.35,"2a2536",0,16)
+			k.ink=.4
+			k.tube(q3(x*(W+.02),.35,z),q3(x*(W+.060),.35,z),.225,.205,"c9cddb",0,14)
+			k.ink=0.
+			for i in 5:
+				var a0=TAU*i/5.
+				k.ball(q3(x*(W+.060),.35+sin(a0)*.125,z+cos(a0)*.125),q3(.012,.036,.036),"4a4660",0,6,4)
+			k.tube(q3(x*(W+.05),.35,z),q3(x*(W+.080),.35,z),.055,.045,"eef0f6",0,8)
+			k.ink=ink_
+		# 등, 거울, 손잡이, 문 틈
+		k.ink=.6
+		k.ball(q3(x*(W*.66),.66 if not van else .78,L-.09),q3(.19,.095,.10),"fff3c8",9,10,6)
+		k.ball(q3(x*(W*.86),.62 if not van else .74,L-.20),q3(.07,.055,.10),"ffa040",9,8,5)
+		k.rbox(q3(x*(W*.70),.60 if not van else .82,-L+.005),q3(.36,.17 if not van else .30,.10),"e8344a",9,.04)
+		var mz=.86 if not van else 1.50
+		k.rbox(q3(x*(W+.07),1.0 if not van else 1.22,mz),q3(.16,.13 if not van else .20,.10),s,0,.035)
+		k.ink=0.
+		for z in ([-.06,.84,-1.0] if not van else [.50,1.62,-.90]):
+			var a=side.call(z,0.)
+			k.box(q3(x*(W+.004),.40,z),q3(.012,a.y-.42,.014),"3a3450",0)
+		for z in ([.10,-.86] if not van else [.68,-.75]): k.rbox(q3(x*(W+.012),belt-.15,z),q3(.03,.035,.15),"e6e8f0",0,.012)
+		k.ink=ink_
+		# 옆 띠
+		k.ink=0.
+		k.box(q3(x*(W+.010),.50,0.),q3(.02,.045,(axle[1]-axle[0])-.95),"3a3450",0)
+		k.ink=ink_
+	for e in [1.,-1.]:
+		k.rbox(q3(0,.30,e*(L-.02)),q3(W*1.86,.17,.17),"e2e4ee" if not van else "4a4660",0,.06)
+		k.ink=0.
+		k.box(q3(0,.335,e*(L+.072)),q3(.42,.105,.012),"f6f2e0",0)
+		k.box(q3(0,.365,e*(L+.080)),q3(.28,.045,.006),"3a4a6a",0)
+		k.ink=ink_
+	# 그릴
+	k.ink=.4
+	k.rbox(q3(0,.585 if not van else .70,L-.035),q3(.62,.13,.06),"2a2538",0,.03)
+	k.ink=0.
+	for i in 3: k.box(q3(0,.605+.035*i if not van else .72+.035*i,L-.0),q3(.58,.010,.012),"c9cddb",0)
+	k.ink=ink_
+	if van: # 짐받이
+		for x in [-.62,.62]: k.tube(q3(x,2.07,-1.9),q3(x,2.07,.9),.022,.022,"c9cddb",0,6)
+		for z in [-1.6,-.5,.6]: k.tube(q3(-.62,2.07,z),q3(.62,2.07,z),.018,.018,"c9cddb",0,6)
+	k.hard=true
+	for x in [-.62,.62]: rail([q3(x,1.58 if not van else 2.08,.25),q3(x,1.58 if not van else 2.08,-.65 if not van else -1.9)],"차 지붕")
 	k.at=keep
 
 func island(o,r,s,name_):
@@ -779,13 +922,29 @@ func plaza():
 	car(turn(.1,q3(-7.4,0,40)),"ffd84a",1)
 	# 짐칸 비탈이 달린 트럭
 	k.at=turn(.35,q3(-9.5,0,19.5))
-	k.box(q3(0,.55,.6),Vector3(2.1,.25,3.6),"3fb0a0",0)
-	k.box(q3(0,.5,-1.9),Vector3(2.1,1.7,1.4),"4fc8b4",0)
+	k.rbox(q3(0,.55,.6),Vector3(2.1,.25,3.6),"3fb0a0",0,.05)
+	k.rbox(q3(0,.45,-1.95),Vector3(2.08,.92,1.5),"4fc8b4",0,.14)
+	k.hexa([q3(-1.,1.2,-1.24),q3(1.,1.2,-1.24),q3(1.,1.2,-2.66),q3(-1.,1.2,-2.66),q3(-.92,2.12,-1.28),q3(.92,2.12,-1.28),q3(.92,2.12,-2.30),q3(-.92,2.12,-2.30)],"4fc8b4",0)
 	k.hard=false
-	k.box(q3(0,1.35,-2.62),Vector3(1.8,.7,.1),"2a2f52",0)
-	for x in [-1,1]:
-		k.box(q3(x*1.02,.8,.6),Vector3(.08,.4,3.6),"3a9a8c",0)
-		for z in [-1.8,1.5]: k.tube(q3(x*1.1-.13,.42,z),q3(x*1.1+.13,.42,z),.42,.42,"26203a",0,12)
+	k.rbox(q3(0,2.08,-1.79),Vector3(1.92,.12,1.10),"5fd8c4",0,.055)
+	k.quad(q3(.84,1.32,-2.635),q3(-.84,1.32,-2.635),q3(-.80,2.0,-2.372),q3(.80,2.0,-2.372),k.c("27304f",0))
+	k.quad(q3(.30,1.34,-2.645),q3(.12,1.34,-2.645),q3(-.10,1.98,-2.395),q3(.08,1.98,-2.395),k.c("7fa6cc",0))
+	for x in [-1.,1.]:
+		var p=[q3(x*1.005,1.32,-1.42),q3(x*1.005,1.32,-2.48),q3(x*.945,2.0,-2.24),q3(x*.945,2.0,-1.42)]
+		if x>0: p=[p[1],p[0],p[3],p[2]]
+		p=p.map(func(v): return v+q3(x*.012,0,0))
+		k.quad(p[0],p[1],p[2],p[3],k.c("27304f",0))
+		k.rbox(q3(x*1.02,.80,.6),Vector3(.09,.42,3.6),"3a9a8c",0,.035)
+		k.ball(q3(x*.72,.86,-2.70),q3(.15,.13,.06),"fff3c8",9,10,6)
+		k.rbox(q3(x*.86,.62,-2.66),Vector3(.20,.10,.08),"ffa040",9,.03)
+		k.rbox(q3(x*1.16,1.42,-2.42),Vector3(.12,.30,.16),"2a2f52",0,.04)
+		k.rbox(q3(x*1.045,1.02,-1.62),Vector3(.03,.04,.18),"e6e8f0",0,.012)
+		for z in [-1.8,1.5]:
+			k.tube(q3(x*1.08-.13,.42,z),q3(x*1.08+.13,.42,z),.42,.42,"2a2536",0,16)
+			k.tube(q3(x*1.18,.42,z),q3(x*1.225,.42,z),.25,.22,"c9cddb",0,12)
+			k.tube(q3(x*1.20,.42,z),q3(x*1.245,.42,z),.06,.05,"eef0f6",0,8)
+	k.rbox(q3(0,.38,-2.70),Vector3(2.04,.22,.20),"e2e4ee",0,.07)
+	k.rbox(q3(0,.80,-2.69),Vector3(.86,.14,.06),"2a2538",0,.03)
 	k.hard=true
 	k.hexa([q3(-.8,-.1,5.),q3(.8,-.1,5.),q3(.8,.5,2.4),q3(-.8,.5,2.4),q3(-.8,.03,5.),q3(.8,.03,5.),q3(.8,.82,2.4),q3(-.8,.82,2.4)],"ff8a4a",5)
 	k.at=Transform3D.IDENTITY

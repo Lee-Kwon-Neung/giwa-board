@@ -29,7 +29,7 @@ def pack(parts,S=2048,charts=None,dens=None):
         po.texels_per_unit=lo; at.generate(chart_options=co,pack_options=po); print('texel/unit',int(lo),'atlas',at.width,at.height,at.atlas_count,'charts',at.chart_count)
         for i,p in enumerate(rest):
             vm,F,uv=at[i]; vm=vm.astype(int)
-            for k in ('P','bones','w','uv','ink','sn','inkn','gloss'):
+            for k in ('P','bones','w','uv','ink','sn','inkn','gloss','extra'):
                 if getattr(p,k,None) is not None: setattr(p,k,getattr(p,k)[vm])
             p.morph={k:v[vm] for k,v in p.morph.items()}; p.F=F.astype(int); uv=uv*np.array([at.width,at.height])
             UV[parts.index(p)]=uv/S
@@ -46,6 +46,14 @@ def pack(parts,S=2048,charts=None,dens=None):
     print('그림',S,H)
     for i,p in enumerate(parts): UV[i]=np.stack([UV[i][:,0],(UV[i][:,1]*S+(0 if p.atlas else top))/H],1)
     return (np.clip(img,0,1)*255+.5).astype(np.uint8).reshape(H,S,4),UV
+def snap(A,b): return np.round(np.asarray(A)*2.**b)/2.**b   # 끝자리를 0으로 만들어 잘 눌리게 한다
+def lods(P,F):
+    """멀리서 쓸 성긴 면: 꼭짓점은 그대로 두고 면만 줄인다. 반환: [(어긋난 길이, 면)]"""
+    import meshoptimizer as mo; I=F.astype(np.uint32).ravel().copy(); V=P.astype(np.float32).copy(); out=[]; k=float(mo.simplify_scale(V))
+    for q in (.42,.16):
+        d=np.zeros_like(I); e=np.zeros(1,np.float32); n=mo.simplify(d,I,V,target_index_count=int(len(I)*q)//3*3,target_error=.05,result_error=e); d=d[:n]
+        if len(d)<(len(out[-1][1]) if out else len(I))*.85: out.append((max(float(e[0])*k,.0008),d.astype(np.int32)))
+    return out
 def write(models,path,rigs={}):
     """models: {이름: (parts, UV목록, 재질표)}"""
     raw=bytearray(); book={}
@@ -55,10 +63,12 @@ def write(models,path,rigs={}):
         cat=lambda g: np.concatenate([g(p) for p in parts])
         P=cat(lambda p:p.P); N=cat(lambda p:p.sn); T=cat(lambda p:np.concatenate([p.inkn if p.inkn is not None else p.sn,np.ones((len(p.P),1))],1)); F=np.concatenate(F)
         col=cat(lambda p: np.stack([np.full(len(p.P),p.kind/32*255),np.clip(p.ink,0,1)*255,np.clip(getattr(p,'gloss',np.zeros(len(p.P))),0,1)*255,np.clip(getattr(p,'extra',np.zeros(len(p.P))),0,1)*255],1)); W=cat(lambda p:p.w); B=cat(lambda p:p.bones)
-        W=W/W.sum(1,keepdims=True)
-        for A,t in ((P,'<f4'),(N,'<f4'),(T,'<f4'),(np.concatenate(UV),'<f4'),(np.round(col),'u1'),(B,'<i4'),(W,'<f4'),(F[:,::-1],'<i4')): raw+=A.astype(t).tobytes()
+        W=snap(W/W.sum(1,keepdims=True),7); W[:,0]+=1-W.sum(1)
+        for A,t in ((snap(P,13),'<f4'),(snap(N,9),'<f4'),(snap(T,7),'<f4'),(snap(np.concatenate(UV),13),'<f4'),(snap(np.round(col)/255,12),'<f4'),(B,'<i4'),(W,'<f4'),(F[:,::-1],'<i4')): raw+=A.astype(t).tobytes()
+        Ls=lods(P,F[:,::-1])
+        for e,d in Ls: raw+=d.astype('<i4').tobytes()
         keys=sorted({k for p in parts for k in p.morph})
         for k in keys:
-            d=cat(lambda p: p.morph.get(k,np.zeros((len(p.P),3)))); i=np.where(abs(d).max(1)>1e-5)[0]; raw+=struct.pack('<I',len(i))+i.astype('<i4').tobytes()+d[i].astype('<f4').tobytes()
-        book[id]=dict(at=at,v=n,i=F.size,keys=keys,rig=[list(map(float,q)) for q in rigs.get(id) or []]); print(id,'v',n,'tri',len(F),'morph',len(keys))
+            d=cat(lambda p: p.morph.get(k,np.zeros((len(p.P),3)))); i=np.where(abs(d).max(1)>1e-5)[0]; raw+=struct.pack('<I',len(i))+i.astype('<i4').tobytes()+snap(d[i],14).astype('<f4').tobytes()
+        book[id]=dict(at=at,v=n,box=[round(float(x),3) for x in (*P.min(0),*P.max(0))],i=F.size,lod=[[round(e,5),len(d)] for e,d in Ls],keys=keys,rig=[list(map(float,q)) for q in rigs.get(id) or []]); print(id,'v',n,'tri',len(F),'morph',len(keys))
     h=json.dumps(dict(size=len(raw),cast=book)).encode(); z=zlib.compress(bytes(raw),9); open(path,'wb').write(struct.pack('<I',len(h))+h+z); print('bytes',len(z))

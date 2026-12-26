@@ -1,40 +1,19 @@
 extends Node3D
-# 파트너와 몬스터의 몸. tools/creatures.py가 구운 매끈한 몸에 뼈를 달아 움직인다. 모두 이 게임을 위해 지은 모습이다. 앞은 +z.
+# 파트너와 몬스터의 몸. tools/cast가 구운 매끈한 몸에 뼈를 달아 움직인다. 모두 이 게임을 위해 지은 모습이다. 앞은 +z.
 const Kit=preload("res://kit.gd")
-const Shapes=preload("res://shapes.gd")
 const Cast=preload("res://cast.gd")
-static var made={}  # 같은 몬스터는 그물을 함께 쓴다
 var sk
 var body
 var rest=[]        # 뼈마다 제자리
 var kind=""
 
-func build(kind_,own=true):
+func build(kind_):
 	kind=kind_
-	Shapes.open()
-	if kind.begins_with("pal"):
-		# 파트너는 cast.bin의 이음새 없는 몸을 쓴다.
-		Cast.open()
-		rest=Cast.book[kind].rig.map(func(q): return Vector3(q[0],q[1],q[2]))
-		sk=Cast.puppet(kind,rest.map(func(q): return Transform3D(Basis.IDENTITY,q)))
-		body=sk.get_meta("body")
-		keys=range(body.mesh.get_blend_shape_count()).map(func(i): return String(body.mesh.get_blend_shape_name(i)))
-		add_child(sk)
-		for i in rest.size(): put(i)
-		return self
-	if not made.has(kind):
-		var k=Shapes.new()
-		var names=Shapes.lib.keys().filter(func(n): return n.begins_with(kind+"/"))
-		names.sort()
-		for n in names:
-			var q=Shapes.lib[n]
-			k.add(n,null,-1,1.,int(q.get("face",-1)),Vector3.BACK)
-		made[kind]=k.mesh()
-	rest=Shapes.rigs[kind].map(func(q): return Vector3(q[0],q[1],q[2]))
-	var k=Shapes.new()
-	sk=k.puppet(rest.map(func(q): return Transform3D(Basis.IDENTITY,q)),own,made[kind])
+	Cast.open()
+	rest=Cast.book[kind].rig.map(func(q): return Vector3(q[0],q[1],q[2]))
+	sk=Cast.puppet(kind,rest.map(func(q): return Transform3D(Basis.IDENTITY,q)))
 	body=sk.get_meta("body")
-	body.custom_aabb=AABB(Vector3(-5,-2,-5),Vector3(10,10,10))
+	keys=range(body.mesh.get_blend_shape_count()).map(func(i): return String(body.mesh.get_blend_shape_name(i)))
 	add_child(sk)
 	for i in rest.size(): put(i)
 	return self
@@ -86,12 +65,8 @@ func emote(blink,call_,focus):
 	morph("Mouth",0. if lip=="" else 1.)
 
 func shade(n,v):
-	if keys.size():
-		if n=="cell": cell=int(v)
-		elif n=="gaze":
-			morph("LookX",clampf(v.x,-1.,1.))
-			morph("LookY",clampf(-v.y,-1.,1.))
-		else: Cast.shade(body,n,v)
-		return
-	var m=body.get_surface_override_material(0)
-	if m!=null: m.set_shader_parameter(n,v)
+	if n=="cell": cell=int(v)
+	elif n=="gaze":
+		morph("LookX",clampf(v.x,-1.,1.))
+		morph("LookY",clampf(-v.y,-1.,1.))
+	else: Cast.shade(body,n,v)

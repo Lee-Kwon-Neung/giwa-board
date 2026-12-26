@@ -77,7 +77,7 @@ func setup(g):
 	# 색이 바뀌기 전에 미리 만들어 둔다.
 	star=Doll.new()
 	add_child(star)
-	star.dress(game.hero.LOOK,true,false)
+	star.dress({})
 	hide_()
 
 func hide_():

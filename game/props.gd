@@ -21,18 +21,21 @@ func make(k,kind,name_):
 				k.sign_(name_,Vector3.ZERO,.76,.32,0.)
 			k.at=Transform3D.IDENTITY
 		"vend":
-			k.box(Vector3.ZERO,Vector3(1.1,1.95,.8),"d8342c",0)
+			k.rbox(Vector3(0,.05,0),Vector3(1.12,1.92,.82),"d8342c",0,.07)
+			k.box(Vector3(0,0,0),Vector3(1.0,.06,.7),"2a2438",0)
+			k.rbox(Vector3(0,.16,.41),Vector3(.62,.20,.05),"2a2438",0,.03)
+			k.rbox(Vector3(.40,.74,.42),Vector3(.10,.24,.05),"c9cddb",0,.02)
 			k.sign_("vend",Vector3(0,1.,.42),1.02,1.8,0.)
 		"gacha":
 			# 문방구 앞 뽑기 두 단
 			for i in 6:
 				var o=Vector3((i%3-1)*.46,.12+(i/3)*.62,0)
-				k.box(o,Vector3(.42,.30,.42),["e84a3a","3f7fe8","ffc83a"][i%3],0)
-				k.box(o+Vector3(0,.30,0),Vector3(.40,.27,.40),"d8f0f4",0)
+				k.rbox(o,Vector3(.42,.30,.42),["e84a3a","3f7fe8","ffc83a"][i%3],0,.045)
+				k.rbox(o+Vector3(0,.30,0),Vector3(.40,.27,.40),"d8f0f4",0,.07)
 				for j in 5: k.ball(o+Vector3((j%3-1)*.11,.38+.09*(j/3),.13),.062,["ff6a7a","ffe14a","7fd8f0","9af0a0","ffffff"][(i+j)%5],0,6,5)
 				k.tube(o+Vector3(0,.16,.21),o+Vector3(0,.16,.26),.07,.07,"f0f0f4",0,8)
 				k.box(o+Vector3(0,.13,.255),Vector3(.11,.035,.03),"3a3040",0)
-			k.box(Vector3(0,1.38,0),Vector3(1.45,.10,.48),"ffe14a",0)
+			k.rbox(Vector3(0,1.38,0),Vector3(1.45,.10,.48),"ffe14a",0,.04)
 		"arcade":
 			# 문방구 앞 쪼그려 앉아 하던 작은 오락기
 			k.hexa([Vector3(-.36,0,.36),Vector3(.36,0,.36),Vector3(.36,0,-.36),Vector3(-.36,0,-.36),Vector3(-.36,.62,.36),Vector3(.36,.62,.36),Vector3(.36,1.12,-.36),Vector3(-.36,1.12,-.36)],"5a4ab0",0)
@@ -40,15 +43,17 @@ func make(k,kind,name_):
 			k.tube(Vector3(-.18,.62,.38),Vector3(-.18,.76,.42),.018,.018,"2a2430",0,5)
 			k.ball(Vector3(-.18,.78,.42),.045,"ff4a5a",0,7,5)
 			for i in 3: k.ball(Vector3(.04+i*.11,.655,.385),.035,["ffe14a","7ff4ff","ff8ac0"][i],0,6,4)
-			k.box(Vector3(0,0,.85),Vector3(.34,.24,.30),"4a90d8",0)
+			k.rbox(Vector3(0,0,.85),Vector3(.34,.24,.30),"4a90d8",0,.05)
 		"crate":
 			for q in [[-.34,0,0,.62],[.32,0,.05,.58],[-.02,.60,.02,.54]]:
-				k.box(Vector3(q[0],q[1],q[2]),Vector3(q[3],q[3]*.94,q[3]),"d0a068",5)
+				k.rbox(Vector3(q[0],q[1],q[2]),Vector3(q[3],q[3]*.94,q[3]),"d0a068",5,.035)
 				k.box(Vector3(q[0],q[1]+q[3]*.93,q[2]),Vector3(.10,.02,q[3]+.01),"f4ecd0",0)
 		"cone":
-			k.box(Vector3.ZERO,Vector3(.46,.05,.46),"ff6a2a",0)
-			k.tube(Vector3(0,.04,0),Vector3(0,.74,0),.18,.03,"ff6a2a",0,10)
-			k.tube(Vector3(0,.30,0),Vector3(0,.46,0),.125,.09,"ffffff",0,10)
+			k.rbox(Vector3.ZERO,Vector3(.46,.06,.46),"e85a20",0,.025)
+			k.tube(Vector3(0,.04,0),Vector3(0,.72,0),.175,.045,"ff6a2a",0,16)
+			k.ball(Vector3(0,.715,0),.05,"ff6a2a",0,10,5)
+			k.tube(Vector3(0,.26,0),Vector3(0,.38,0),.143,.117,"ffffff",0,16,false)
+			k.tube(Vector3(0,.48,0),Vector3(0,.56,0),.098,.082,"ffffff",0,16,false)
 		_:
 			# 빨래 한 장. 위 가운데가 축이다.
 			k.box(Vector3(0,-.82 if name_!="1" else -.58,0),Vector3(.62 if name_!="2" else .34,.80 if name_!="1" else .56,.03),{"0":"ff8aa8","1":"ffffff","2":"7fc8f0","3":"ffe07a"}[name_],0)

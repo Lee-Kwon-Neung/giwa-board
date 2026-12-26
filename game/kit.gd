@@ -110,6 +110,65 @@ func box(pos,size,s,kind=0,top=null):
 	quad(v[0],v[1],v[2],v[3],co)
 	done()
 
+# 모서리가 둥근 상자. pos는 바닥 가운데. 모서리 면의 방향을 양쪽 면에서 이어받아 둥글게 보인다.
+func rbox(pos,size,s,kind=0,r=.05):
+	begin()
+	var co=c(s,kind)
+	var H=size*.5
+	r=minf(r,minf(H.x,minf(H.y,H.z))*.95)
+	var o=pos+Vector3(0,H.y,0)
+	var ax=[Vector3.RIGHT,Vector3.UP,Vector3.BACK]
+	var put=func(sx,sy,sz,k): # k번째 축의 면 위에 있는 귀퉁이 점
+		var v=Vector3(sx*(H.x-(0. if k==0 else r)),sy*(H.y-(0. if k==1 else r)),sz*(H.z-(0. if k==2 else r)))
+		return o+v
+	for k in 3:
+		var a=(k+1)%3
+		var b=(k+2)%3
+		for s_ in [1.,-1.]:
+			var q=[]
+			for e in [[-1.,-1.],[1.,-1.],[1.,1.],[-1.,1.]]:
+				var g=Vector3.ZERO
+				g[k]=s_
+				g[a]=e[0]*s_
+				g[b]=e[1]
+				q.append(put.call(g.x,g.y,g.z,k))
+			quad(q[0],q[1],q[2],q[3],co)
+		# k축을 따라가는 모서리 넷
+		for e in [[1.,1.],[1.,-1.],[-1.,1.],[-1.,-1.]]:
+			var g=Vector3.ZERO
+			g[a]=e[0]
+			g[b]=e[1]
+			var g0=g
+			var g1=g
+			g0[k]=-1.
+			g1[k]=1.
+			var v=[put.call(g0.x,g0.y,g0.z,a),put.call(g1.x,g1.y,g1.z,a),put.call(g1.x,g1.y,g1.z,b),put.call(g0.x,g0.y,g0.z,b)]
+			var na=ax[a]*e[0]
+			var nb=ax[b]*e[1]
+			var m=[na,na,nb,nb]
+			if (v[1]-v[0]).cross(v[2]-v[0]).dot(g)<0.:
+				v=[v[1],v[0],v[3],v[2]]
+			tri(v[0],v[1],v[2],co,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,m[0],m[1],m[2])
+			tri(v[0],v[2],v[3],co,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,m[0],m[2],m[3])
+	for x in [1.,-1.]:
+		for y in [1.,-1.]:
+			for z in [1.,-1.]:
+				var v=[put.call(x,y,z,0),put.call(x,y,z,1),put.call(x,y,z,2)]
+				var m=[ax[0]*x,ax[1]*y,ax[2]*z]
+				if (v[1]-v[0]).cross(v[2]-v[0]).dot(Vector3(x,y,z))<0.:
+					v=[v[0],v[2],v[1]]
+					m=[m[0],m[2],m[1]]
+				tri(v[0],v[1],v[2],co,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,m[0],m[1],m[2])
+	done()
+
+# 줄줄이 늘어선 단면을 잇는 매끈한 껍질. rows[i][j]: i는 길이 방향, j는 단면을 따라.
+func skin(rows,s,kind=0):
+	begin()
+	var nu=rows.size()-1
+	var nw=rows[0].size()-1
+	grid(func(u,w): return rows[int(round(u*nu))][int(round(w*nw))],nu,nw,s,kind)
+	done()
+
 # 여섯 면을 자유롭게: 아래 네 점과 위 네 점(시계 반대 방향으로 위에서 볼 때 앞왼·앞오·뒤오·뒤왼)
 func hexa(v,s,kind=0,top=null):
 	begin()

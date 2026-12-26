@@ -1,13 +1,17 @@
 # 개발 현황
 
-## 지금 상태 (2026-12-26, v2.2, Claude)
+## 지금 상태 (2026-12-26, v2.3, Claude)
 
-- 솔이와 파트너 네 단계의 몸, 얼굴, 색칠을 모두 새로 만들었다. 만드는 법과 파일은 README의 "솔이와 파트너"에 있다. v2.1의 머리 그림(cels, *_acting.png)과 thunder.bin은 더 쓰지 않아 저장소에서 뺐다. 필요하면 49bd054에 있다.
-- 저장소에서 뺐지만 소유자 PC의 GiwaBoard 폴더에는 남아 있을 수 있는 파일: game/cels.gd, cels.gdshader, art의 sol_acting, jjirrit_acting, thunder.bin, hero.png, faces.png, tools의 acting.cjs, thunder.py, giwa_ink.py, studio.ps1, faces.py, tests/turntable.gd, design/model*.png. git status에 보이면 이 목록과 맞는지 확인하고 정리한다.
-- PC 폴더에는 tools/cast/make.py가 없다(원격 쓰기 도구가 막는 이름). GitHub main에는 있으므로 받아서 맞춘다. 게임 실행에는 필요 없다.
-- 움직임: 보드 타는 팔 자세, 주먹, 네 발 달리기(1단계도 걷는다), 팔꿈치와 무릎, 번개깨비 등에 앞을 보고 앉기.
-- 테스트: Godot 4.5.1에서 ride, play, thunder 통과. Chrome 390×844 터치와 960×600 키보드 흉내로 타이틀과 달리기 확인. 그래픽 카드 없는 시험 환경의 휴대폰 화면 속도는 초당 6.8~7.5장(v2.1은 5.0~6.3장).
-- 미완료: 실제 휴대폰과 PC에서의 속도와 소리, 밤과 노을과 비에서 새 몸의 색 전체 점검, 힘센 갈래(kin 2)의 색과 큰 주먹 확인.
+- 엔진은 Godot 4.8 정식판이다. 웹 템플릿도 4.8.stable을 쓴다. 4.5.1로 열거나 내보내지 않는다.
+- 타격, 합체 필살기, 동네 사람과 몬스터, 자동차, 옷자락을 새로 했다. 구조는 README의 "타격과 합체 필살기", "솔이, 파트너, 몬스터, 동네 사람"에 있다.
+- 저장소에서 뺀 파일: game/shapes.gd, signal.gd, art/shapes.bin, tools/shapes.py, creatures.py. 소유자 PC 폴더에는 남아 있을 수 있다. v2.1 때 뺀 파일(cels.gd, cels.gdshader, art의 sol_acting, jjirrit_acting, thunder.bin, hero.png, faces.png, tools의 acting.cjs, thunder.py, giwa_ink.py, studio.ps1, faces.py, tests/turntable.gd, design/model*.png)도 마찬가지다. PC 폴더에서 그대로 내보내면 이 파일들까지 웹에 섞이거나 오류가 날 수 있으니, GitHub main을 새로 받아 작업하는 것이 안전하다.
+- PC 폴더에는 tools/cast/make.py가 없다(원격 쓰기 도구가 막는 이름). GitHub main에는 있다. 게임 실행에는 필요 없다.
+- 테스트: Godot 4.8에서 ride, play, thunder, blow 통과. Chrome 390×844 터치와 960×600 키보드 흉내로 타이틀과 달리기 확인. 노을(비)과 밤(눈)에서 솔이, 파트너, 몬스터 색 확인. 그래픽 카드 없는 시험 환경의 휴대폰 화면 속도는 초당 8.0~8.5장(v2.2는 6.8~7.5장).
+- 미완료: 실제 휴대폰과 PC에서의 속도와 소리, 힘센 갈래(kin 2)의 필살기 장면, 타격음을 실제 스피커로 듣기.
+
+## 이전 상태 (2026-12-26, v2.2)
+
+- 솔이와 파트너 네 단계의 몸, 얼굴, 색칠을 모두 새로 만들었다. v2.1의 머리 그림과 thunder.bin은 49bd054에 있다.
 
 ## 이전 상태 (2026-12-26, v2.1)
 
@@ -44,8 +48,8 @@
 
 - game/rider.gd: 움직임. 발밑 면의 방향 n을 따라 붙으므로 땅, 벽, 옥상이 같은 코드다. 손맛 숫자는 맨 위 상수(G, TOP, FAST, JUMP)와 ground()의 밀기.
 - game/fight.gd: 전투 전부. 맨 위 표가 파트너의 거리, 간격, 세기, 진화 시간과 몬스터 체력이다. 번개, 고리, 바람 줄기는 draw()가 한 덩어리로 그린다.
-- game/shapes.gd: 구워 둔 몸(art/shapes.bin)을 읽어 뼈대 있는 그물로 조립한다. 동네 사람과 몬스터의 모양은 tools/shapes.py와 tools/creatures.py에서 고친 뒤 다시 굽는다(약 30초). 솔이와 파트너는 tools/cast.
-- game/beast.gd: 파트너와 몬스터. 앞은 +z. 몬스터 뼈 번호는 creatures.py의 각 go() 옆, 파트너는 tools/cast/pal*.py의 rig. game/doll.gd: 사람 몸. fit()이 동작 자료를 이 비율로 옮긴다. 앞은 +x, 동작은 art/moves.bin. game/crowd.gd: 동네 사람. game/hero.gd: 주인공(보드, 판, 두 발을 따로 계산하고 상체에 동작을 섞는다).
+- game/cast.gd: 구워 둔 몸(art/cast.bin)을 읽는다. 솔이, 파트너, 동네 사람, 몬스터 모두 tools/cast에서 고친 뒤 다시 굽는다.
+- game/beast.gd: 파트너와 몬스터. 앞은 +z. 몬스터 뼈 번호는 tools/cast/monsters.py의 각 Mon() 옆, 파트너는 tools/cast/pal*.py의 rig. game/doll.gd: 사람 몸. fit()이 동작 자료를 이 비율로 옮긴다. 앞은 +x, 동작은 art/moves.bin. game/crowd.gd: 동네 사람. game/hero.gd: 주인공(보드, 판, 두 발을 따로 계산하고 상체에 동작을 섞는다).
 - game/town.gd: 동네. villa, shop, conv, stall, bank, stairs, vent, light_road로 짓는다. rail()로 넣은 선은 저절로 탈 수 있다. walks, stands, dens가 사람과 몬스터 자리.
 - game/cinema.gd: 모든 연출 장면.
 - game/story.gd: 놀이의 흐름과 저장. 구역, 의뢰, 딱지, 보드, 레벨의 숫자가 모두 맨 위 표에 있다. game/menu.gd: 가방과 결과. game/ghost.gd: 유령 기록. server/record.jsp: 기록 보관함(Tomcat에 넣는다).
