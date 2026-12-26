@@ -15,11 +15,12 @@ func build(kind_,own=true):
 		var k=Shapes.new()
 		var names=Shapes.lib.keys().filter(func(n): return n.begins_with(kind+"/"))
 		names.sort()
-		if kind in ["pal1","pal2"]: names.clear()
+		if kind.begins_with("pal"): names.clear()
 		if kind.begins_with("pal"): k.studio(kind)
 		for n in names:
 			var q=Shapes.lib[n]
 			k.add(n,null,-1,1.,int(q.get("face",-1)),Vector3.BACK)
+		if kind.begins_with("pal"): k.turntable(int(kind.right(1)))
 		made[kind]=k.mesh()
 	rest=Shapes.rigs[kind].map(func(q): return Vector3(q[0],q[1],q[2]))
 	var k=Shapes.new()
@@ -37,15 +38,19 @@ func put(i,move=Vector3.ZERO,turn=Vector3.ZERO,size=Vector3.ONE):
 	sk.set_bone_pose_rotation(i,Quaternion.from_euler(turn))
 	sk.set_bone_pose_scale(i,size)
 
+func direct(cam,id):
+	var eye=global_transform.affine_inverse()*cam-rest[1]
+	Shapes.direct(body,sk.get_bone_pose_rotation(1).inverse()*eye,id)
+
 func emote(blink,call_,focus):
-	if body.get_blend_shape_count()<3: return
+	if body.get_blend_shape_count()<8: return
 	body.set_blend_shape_value(0,blink)
 	body.set_blend_shape_value(1,call_)
 	body.set_blend_shape_value(2,focus*(1.-blink))
 
 func shade(n,v):
 	if n=="cell": emote(float(v==1.),float(v==3.),float(v==2.))
-	if n=="gaze" and body.get_blend_shape_count()==5:
+	if n=="gaze" and body.get_blend_shape_count()>=8:
 		var fade=1.-body.get_blend_shape_value(0)
 		body.set_blend_shape_value(3,clampf(v.x,-1.,1.)*fade)
 		body.set_blend_shape_value(4,-clampf(v.y,-1.,1.)*fade)

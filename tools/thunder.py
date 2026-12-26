@@ -29,7 +29,7 @@ def finish(name,offset):
     mat=bpy.data.materials.new(name);mat.use_nodes=True
     vc=mat.node_tree.nodes.new('ShaderNodeVertexColor');vc.layer_name='paint'
     mat.node_tree.links.new(vc.outputs[0],mat.node_tree.nodes.get('Principled BSDF').inputs[0]);me.materials.append(mat)
-    if name in ('pal1','pal2'):
+    if name.startswith('pal'):
         ob.shape_key_add(name='Basis')
         for key in ['Blink','Call','Focus','TrackX','TrackY']:
             kb=ob.shape_key_add(name=key)
@@ -98,14 +98,62 @@ def hero():
             lock(5 if side<0 else 8,'ffbf94',[(.019-.018*i,.83,side*.556,.014),(.03-.018*i,.797,side*.611,.014),(.03-.018*i,.797,side*.628,.005)],7,ink=.28)
     # scarf knot
     ball(1,red,(-.094,1.11,.055),(.059,.054,.074))
+    # Forehead flight goggles: nested convex lenses, caught light and a real strap.
+    lock(2,'342438',[(.147,1.489,-.07,.024),(.183,1.493,0,.018),(.147,1.489,.07,.024)],10)
+    for s in (-1,1):
+        lock(2,'38263c',[(.127,1.472,.105*s,.036),(.042,1.431,.181*s,.034),(-.107,1.417,.171*s,.035),(-.203,1.407,.107*s,.033),(-.218,1.412,0,.032)],10)
+        for dx,r,c in [(0,.078,'291b30'),(.012,.070,'ffe294'),(.019,.060,'703a27'),(.024,.053,'f58d25')]:
+            ball(2,c,(.151+dx,1.501,s*.085),(.035,r*.94,r),20,11,ink=.39,k=28)
+        ball(2,'fff2a7',(.207,1.484,s*.086),(.005,.014,.034),12,6,ink=0,k=28)
+        ball(2,'fffcf2',(.206,1.526,s*.085-.014),(.007,.016,.012),10,6,ink=0,k=28)
+        # fan of swept locks
+        for j in range(3):
+            lock(15,['273168','283776','212657'][j],[(0,1.46-j*.03,s*.067,.047),(-.063,1.539-j*.035,s*.163,.062),(-.114,1.572-j*.05,s*(.223+j*.014),.042),(-.143-j*.036,1.613-j*.092,s*(.267+j*.02),0)],11,k=10)
+        # double-layer stand collar, rolled cuffs and arm stripe
+        lock(1,navy,[(-.09,1.103,s*.053,.058),(-.081,1.159,s*.119,.049),(-.064,1.206,s*.142,.009)],12)
+        lock(1,'5567ad',[(-.112,1.16,s*.077,.012),(-.059,1.195,s*.144,.01),(.005,1.16,s*.135,.004)],8)
+        upper=3 if s<0 else 6
+        lock(upper,'ffbd16',[(0,1.092,s*.127,.072),(0,1.064,s*.184,.105),(0,1.027,s*.234,.105),(0,1.004,s*.275,.084)],18,k=29)
+        lock(upper,'202848',[(0,1.011,s*.26,.091),(0,.995,s*.295,.093),(0,.975,s*.312,.078)],16,k=29)
+        lock(upper,'fff2bd',[(.05,1.12,s*.155,.009),(.054,1.139,s*.19,.011),(.063,1.095,s*.24,.005)],7)
+        # articulated cargo shorts and taped seams
+        thigh=9 if s<0 else 12
+        lock(thigh,'29365d',[(0,.762,.081*s,.088),(0,.667,.09*s,.109),(-.013,.574,.108*s,.104),(.004,.504,.119*s,.113),(.009,.45,.116*s,.10)],16,k=29)
+        lock(thigh,'182345',[(.01,.491,.117*s,.115),(.016,.449,.117*s,.114),(.016,.42,.117*s,.098)],16,k=29)
+        lock(thigh,'6a85c3',[(0,.717,.182*s,.012),(0,.589,.214*s,.009),(.014,.45,.223*s,.011)],8)
+        ball(thigh,navy,(0,.556,.219*s),(.081,.081,.029),12,8)
+        ball(thigh,'3f527f',(0,.588,.238*s),(.081,.033,.014),12,7)
+        ball(thigh,'ffcf76',(0,.571,.252*s),(.013,.013,.007),9,5,ink=.25)
+        shin=10 if s<0 else 13
+        # Kneecap follows the shin; a flexible gusset covers the flexed joint.
+        ball(shin,navy,(.013,.4,.112*s),(.088,.083,.093),14,9,k=29)
+        ball(shin,'455385',(.071,.406,.113*s),(.040,.066,.072),12,8,k=29)
+        lock(shin,navy,[(.017,.422,s*.117,.085),(.016,.37,s*.114,.094),(.012,.316,s*.113,.084)],14,k=29)
+        lock(shin,ivory,[(0,.147,s*.13,.062),(0,.229,s*.122,.064),(0,.248,s*.121,.071),(0,.275,s*.121,.06)],14)
+        lock(shin,'d32c35',[(0,.227,s*.124,.065),(0,.238,s*.124,.065)],12,ink=.2)
+        shoe=11 if s<0 else 14
+        lock(shoe,'bd273b',[(0,.124,.128*s,.079),(-.012,.183,.128*s,.086),(-.011,.205,.128*s,.074)],14,k=29)
+        for j in range(3):
+            x=.028+j*.029
+            lock(shoe,'fff9e6',[(x,.123-j*.014,.128*s-.067,.009),(x+.01,.201-j*.018,.128*s,.013),(x,.123-j*.014,.128*s+.067,.009)],8,ink=.27)
+        lock(1,'fff8d8',[(.109,.836,s*.134,.009),(.125,.894,s*.087,.008),(.1,.911,s*.08,.003)],8)
+    ball(2,gold,(-.234,1.421,0),(.013,.031,.041),10,6,k=28)
+    lock(1,navy,[(0,.748,0,.143),(0,.8,0,.156),(0,.818,0,.142)],18,flat=.78,k=29)
+    # Gleam on the compass clasp
+    ball(1,'fffccc',(.162,1.071,-.009),(.005,.009,.008),9,6,ink=.14)
     finish('sol',-2)
 def cub(stage):
     begin()
-    big=stage==2
+    big=stage>=2
     shade='3273c9' if big else blue
     sc=1.15 if big else 1
     y=1.285 if big else .662
     z=.202 if big else 0
+    if stage>=3:
+        sc=1.35 if stage==3 else 1.13
+        y=2.286 if stage==3 else 1.849
+        z=.059
+        shade='435dbc' if stage==3 else 'f7f6ff'
     def orb(c,x,dy,d,rx,ry,rz,b=1,**kw):
         ball(b,c,(x*sc,y+dy*sc,z+d*sc),(rx*sc,ry*sc,rz*sc),**kw)
     def tip(c,ps,b=1,**kw):lock(b,c,[(x*sc,y+h*sc,z+d*sc,r*sc) for x,h,d,r in ps],**kw)
@@ -113,7 +161,7 @@ def cub(stage):
     orb(ivory,0,-.119,.074,.301,.164,.217,n=22,h=12)
     for side in range(2):
         s=side*2-1
-        ear=8+side
+        ear=(11 if stage>2 else 8)+side
         def eye(key,p,sign=s):
             if key=='Blink':return (0,(y+.013*sc-p.y)*.96,0)
             if key=='Focus':return (0,((sign*p.x-.133*sc)*.36-.32*(p.y-y)),0)
@@ -128,11 +176,11 @@ def cub(stage):
             tip(navy,[(s*.011,.229-i*.053,.141+i*.048,.025),(s*.082,.236-i*.05,.123+i*.05,.024),(s*(.231-i*.027),.144-i*.031,.139+i*.036,0)],ink=0)
         for i in range(2):
             tip(navy,[(s*.294,-.076-i*.056,.181,.017),(s*.235,-.065-i*.055,.217,.020),(s*.151,-.094-i*.051,.269,0)],ink=.15)
-        tilt=s*(.38 if big else .19)
+        tilt=s*(.42 if big else .12)
         orb(black,s*.134,.022,.236,.107,.107,.034,tilt=tilt,m=eye,ink=.3,n=18)
         orb('fffbf2',s*.134,.011,.242,.1,.098,.035,tilt=tilt,m=eye,ink=0,n=18)
         for c,r,d,h_,w in [(black,.069,.268,.01,.086),('bf5c15',.060,.277,.005,.078),('ffbd29',.054,.284,-.018,.049),('ffed7d',.041,.287,-.037,.026),(black,.032,.291,.02,.059)]:
-            orb(c,s*.116,h_,d,r,w,.013,n=16,h=8,m=eye,ink=0,k=27)
+            orb(('39eaf9' if c=='ffbd29' else '198aba' if c=='bf5c15' else c) if stage==4 else c,s*.116,h_,d,r,w,.013,n=16,h=8,m=eye,ink=0,k=27)
         orb('ffffff',s*.092,.061,.306,.022,.025,.008,m=eye,ink=0,k=27)
         orb('ffffff',s*.147,-.024,.303,.009,.012,.005,m=eye,ink=0,k=27)
         tip(navy,[(s*.041,.073,.276,.009),(s*.137,.137,.233,.021),(s*.245,.153,.163,0)],m=eye,ink=.18)
@@ -146,8 +194,28 @@ def cub(stage):
         tip('fff9ec',[(s*.057,-.14,.296,.014),(s*.050,-(.205 if big else .176),.297,0)],ink=.3)
     orb(navy,0,-.088,.304,.043,.023,.017,ink=.4)
     orb('ffffff',-.013,-.080,.32,.010,.005,.002,ink=0)
-    tip(gold,[(0,.125,.257,.004),(-.034,.233,.245,.04),(.023,.225,.242,.036),(.073,.429 if big else .356,.18,0)],b=10,flat=.68)
+    tip(gold,[(0,.125,.257,.004),(-.034,.233,.245,.04),(.023,.225,.242,.036),(.073,.429 if big else .356,.18,0)],b=10,flat=.68,k=28)
     tip('fff49e',[(-.036,.212,.267,.003),(-.011,.249,.261,.011),(.06,.392 if big else .34,.196,0)],b=10,ink=0)
+    # Pointed mane and split temple horns.
+    for s in [-1,1]:
+        if big:
+            for i in range(6):
+                c=['6edffe','dfe7ff','ffc22c'][stage-2]
+                tip(c if i%2==0 else ('fff4a2' if stage==4 else shade),[(s*.153,.143-.042*i,-.079,.133),(s*.29,.224-.066*i,-.162,.121),(s*.42,.29-.094*i,-.268,.077),(s*(.48+.031*sin(i)),.467-.137*i,-.43,0)],n=11)
+            for i in range(3):
+                tip(ivory,[(s*.115,-.102-.019*i,.261,.004),(s*.261,-.081-.052*i,.30,.005),(s*.453,-.121-.063*i,.243,.001)],ink=.11)
+        if stage>=3:
+            tip(gold,[(s*.11,.179,.16,.069),(s*.196,.33,.099,.079),(s*.143,.352,.127,.042),(s*.235,.572,.021,0)],k=28)
+            tip(ivory,[(s*.08,-.202,.087,.112),(s*.072,-.303,.139,.091),(s*.018,-.422,.228,0)])
+    if stage>=3:
+        if stage==4:
+            tip('46f4ff',[(0,.108,.269,0),(0,.219,.273,.038),(0,.342,.201,0)],n=6,k=28)
+        guardian(stage)
+        return
+    for i in range(3):
+        for s in [-1,1]:
+            tip(navy,[(0,.152-i*.081,-.212-i*.018,.033),(s*.104,.18-i*.082,-.198-i*.016,.032),(s*.222,.112-i*.064,-.164,0)],ink=.16)
+            tip(ivory,[(s*.086,-.198,.14,.071),(s*.09,-.286,.174,.041),(s*(.049+i*.033),-.344+i*.026,.184,0)])
     # shoulder blades, haunches, cuffs and pads
     ball(0,shade,(0,.735 if big else .303,-.072),(.275,.43,.368) if big else (.206,.206,.18),18,12)
     if big:ball(0,shade,(0,.963,.07),(.282,.364,.264),16,10)
@@ -180,26 +248,79 @@ def cub(stage):
     Y=.75 if big else .26
     lock(6,navy,[(0,Y,-.13,.044),(.05,Y-.084,-.41,.052),(.28,Y+.02,-.509,.045),(.365,Y+.21,-.441,.034)])
     lock(6,gold,[(.34,Y+.13,-.45,.02),(.48,Y+.31,-.42,.085),(.38,Y+.3,-.424,.056),(.53,Y+.549,-.38,0)],flat=.6)
+    for j in range(2):
+        s=2*j-1
+        for l in range(2):
+            Y=(.786-l*.126) if big else (.329-l*.048)
+            X=.248 if big else .206
+            ball(2+j,navy,(X*s,Y,.24 if big else .036),(.155,.045,.138) if big else (.094,.017,.094),12,6,ink=.18)
     finish('pal%d'%stage,stage*1.4-2)
-def armor(stage):
-    begin()
+def guardian(stage):
     last=stage==4
-    Y=1.57 if last else 1.99
+    coat='f6f5ff' if last else '3758bd'
+    metal='283780' if last else '192952'
+    light='aeffff' if last else 'ffbe30'
+    level=1.53 if last else 1.95
+    broad=.34 if last else .584
+    # Chest taper, mantle and split armored skirt
+    def torso(rows,c,b=0):
+        rings(b,c,[[(cos(a*pi/12)*x,h,sin(a*pi/12)*d) for a in range(24)] for h,x,d in rows],k=29)
+    torso([(.69,.237,.181),(.93,.277,.234),(level-.39,broad*.83,.29),(level-.12,broad+.079,.34),(level+.06,broad*.95,.29),(level+.15,.23,.23)],coat)
+    torso([(.91,.309,.238),(.977,.32,.26),(1.115,.302,.25)],metal)
+    torso([(.982,.331,.27),(1.02,.33,.269)],gold)
+    ball(0,'351e38',(0,1.,.27),(.102,.102,.042))
+    ball(0,gold,(0,1.,.303),(.08,.08,.038),k=28)
     for i in range(2):
-        s=i*2-1
+        s=i*2-1;arm=2+i;leg=4+i
         for j in range(4):
-            x=s*((.32 if last else .58)+j*.087)
-            lock(2+i,navy,[(x,Y-.13,-.07,.164),(x+s*.146,Y+.118-j*.092,-.17,.125),(x+s*.48,Y+.445-j*.103,-.29,0)],8,flat=.65)
-            lock(2+i,gold if j%2==0 else frost,[(x,Y-.091,.075,.06),(x+s*.169,Y+.128-j*.092,-.046,.06),(x+s*.406,Y+.38-j*.103,-.218,0)],8,flat=.68)
-        for j in range(5):
-            h=Y+.06-.147*j
-            lock(7+i,ivory if last else blue,[(.22*s,h,-.24,.131),(.83*s,h+.33,-.55,.173),((1.62-.16*j)*s,h+.96-.15*j,-.83,0)],flat=.5)
-            lock(7+i,gold,[(.72*s,h+.24,-.42,.045),((1.50-.153*j)*s,h+.956-.157*j,-.719,0)])
-    for j in range(8):
-        a=pi*j/4
-        x=sin(a)*(1.27 if last else 1.55);h=(1.4 if last else 1.75)+cos(a)*(1.27 if last else 1.55)
-        lock(15 if last else 9,gold,[(x,h-.15,-.48,0),(x,h,-.48,.062),(x,h+.15,-.48,0)],6)
+            x=(.09+j*.084)*s
+            lock(0,ivory if j%2 else 'e1e7ff',[(x,level+.132,.156,.125),(x,level-.076,.29,.101),(x*.69,level-.50+.069*j,.359-j*.025,0)],10)
+        lock(0,metal,[(s*.41,level+.063,.08,.145),(s*.26,level-.183,.319,.089),(0,level-.32,.371,.04)],11)
+        lock(0,gold,[(s*.419,level+.064,.18,.05),(s*.254,level-.146,.411,.038),(0,level-.274,.438,.02)],10,k=28)
+        # shoulder shells, claw gauntlets, curled digits
+        x=broad*s
+        lock(arm,coat,[(x,level,.0,.198),(x*1.18,level-.393,0,.149),(x*1.12,level-.853,.157,.104)],14)
+        ball(arm,metal,(x,level,0),(.268,.242,.293),16,11)
+        for j in range(3):
+            lock(arm,gold if j==0 else metal,[(x,level+.105-j*.11,.051,.176),(x+s*.242,level+.171-j*.15,0,.133),(x+s*(.433-j*.027),level+.32-j*.183,-.097,0)],9,k=28 if j==0 else 29)
+        X=x*1.17
+        for h,r,c in [(.398,.185,metal),(.451,.223,gold),(.556,.224,'f3a332' if not last else metal),(.668,.194,gold),(.724,.168,navy)]:
+            lock(arm,c,[(X,level-h+.075,.064,r*.93),(X,level-h,.088,r),(X,level-h-.044,.099,r*.88)],14,k=28 if c==gold else 29)
+        ball(arm,metal,(X,level-.766,.131),(.171,.172,.153))
+        for j in range(4):
+            t=X+s*(j-1.5)*.076
+            lock(arm,gold,[(t,level-.701,.212,.047),(t,level-.8,.255,.052),(t,level-.864,.211,.042)],8,k=28)
+            lock(arm,ivory,[(t,level-.84,.236,.034),(t,level-.932,.197,0)],7)
+        # Greaves and padded toes
+        x=(.15 if last else .26)*s
+        lock(leg,coat,[(x,.907,0,.15),(x,.687,-.035,.175),(x,.45,.025,.127),(x,.119,0,.128)],15)
+        lock(leg,metal,[(x,.53,.02,.149),(x,.31,.025,.167),(x,.154,.015,.142)],14)
+        lock(leg,gold,[(x,.48,.02,.159),(x,.435,.018,.164)],14,k=28)
+        ball(leg,metal,(x,.122,.075),(.169,.129,.221))
+        for j in [-1,0,1]:
+            ball(leg,ivory,(x+.086*j,.091,.226),(.065,.083,.105),10,7)
+            lock(leg,gold,[(x+.086*j,.1,.294,.031),(x+.094*j,.033,.384,0)],8)
+        if last:
+            lock(0,navy,[(.131*s,1.,-.163,.133),(.32*s,.63,-.231,.102),(.49*s,.189,-.39,0)],flat=.52)
+        for j in range(4):
+            lock(7+i,'b8f6ff' if last else 'f2f2ff',[(s*.22,level-.08*j,-.28,.114),(s*.805,level+.19-.159*j,-.53,.176),(s*(1.53-.135*j),level+1.04-.327*j,-.827,0)],flat=.45)
+            lock(7+i,'5488ed' if last else navy,[(s*.42,level+.065-.124*j,-.366,.056),(s*.924,level+.37-.201*j,-.489,.078),(s*(1.42-.14*j),level+.91-.318*j,-.768,0)])
+        if last:
+            ball(13+i,gold,(.50*s,.986,.152),(.216,.243,.205),14,9,k=28)
+    lock(0,gold,[(0,level-.04,.357,0),(0,level-.24,.426,.121),(0,level-.44,.378,0)],6,k=28)
+    lock(0,'50eeff',[(0,level-.086,.453,0),(0,level-.22,.505,.062),(0,level-.39,.449,0)],6,k=28)
+    lock(6,coat,[(0,level-.586,-.162,.079),(.3,.735,-.623,.078),(.704,.668,-.568,.067),(.815,.946,-.369,.05)],10)
+    lock(6,gold,[(.78,.894,-.41,.033),(.87,1.08,-.362,.074),(.78,1.04,-.386,.051),(.894,1.338,-.401,0)],7)
+    r=1.22 if last else 1.47
+    h=1.4 if last else 1.75
+    b=15 if last else 9
+    for j in range(16):
+        a=pi*j/8
+        def point(angle,rad,w):return (sin(angle)*rad,h+cos(angle)*rad,-.537,w)
+        lock(b,gold,[point(a-.155,r,.038),point(a,r+.018,.048),point(a+.155,r,.027)],7,k=28)
+        lock(b,light,[point(a,r*.89,0),point(a,r,.053),point(a,r*1.103,0)],6,k=28)
+    if last:ball(9,'6cfcff',(0,2.28,-.147),(.109,.111,.105),k=28)
     finish('pal%d'%stage,3+4*(stage-3))
-hero();cub(1);cub(2);armor(3);armor(4)
+hero();cub(1);cub(2);cub(3);cub(4)
 giwa_ink.export(bpy.context.scene.objects,root/'game/art/thunder.bin')
 if '--' in sys.argv:bpy.ops.wm.save_as_mainfile(filepath=sys.argv[sys.argv.index('--')+1])

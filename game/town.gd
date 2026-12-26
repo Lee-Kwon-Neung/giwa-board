@@ -413,9 +413,36 @@ func tvs(o,a):
 	k.hard=true
 	k.at=keep
 
+# After-school stationery stand. Decorative only, no new collision on the skate route.
+func candy(x,z,a):
+	var save=k.at
+	k.at=turn(a,q3(x,0,z))
+	k.hard=false
+	k.box(q3(0,0,0),q3(1.87,.55,.64),"dd6542",5)
+	for side in [-1,1]:
+		k.tube(q3(side*.91,0,.02),q3(side*.91,2.02,.02),.036,.036,"692642",0,7)
+	for i in 9:
+		var px=(i-4)*.237
+		var c="ff6050" if i%2 else "ffe8b8"
+		k.box(q3(px,2.06,.04),q3(.237,.09,1.14),c)
+		k.ball(q3(px,2.035,.58),q3(.122,.168,.058),c,0,8,5)
+	k.sign_("toy",q3(0,1.69,0),1.26,.42,.09)
+	for i in 2:
+		k.box(q3(0,.548+i*.29,.12-i*.32),q3(1.94,.07,.38),"ffb139")
+		for j in 12:
+			var p=q3((j-5.5)*.15,.612+.29*i,.12-i*.32)
+			var c=["ff9e22","68cee8","e23d67","57ac6c","7c54bd"][(j*3+i)%5]
+			k.box(p,q3(.124,.237,.175),c)
+			k.box(p+q3(0,.068,.09),q3(.101,.068,.006),"fff0ce")
+			k.box(p+q3(0,.169,.09),q3(.083,.017,.006),"ffdb42")
+	lamp(q3(0,.41,.76),2.95,"ffbd76",.83)
+	k.at=save
+
 func memory():
 	# 2000~2010년대의 동네 살림
 	start()
+	candy(-30.3,60.4,PI)
+	candy(16.6,60.4,PI)
 	trampoline(q3(36.8,0,26.5),2.5)
 	tvs(q3(43.2,0,60.6),PI)
 	tvs(q3(-31.6,0,60.6),PI)
@@ -470,6 +497,13 @@ func pole(o,h=7.4):
 	k.box(o+Vector3(0,h-.7,0),Vector3(1.9,.14,.14),"6a6480",5)
 	k.tube(o+Vector3(.3,h-2.3,0),o+Vector3(.3,h-1.4,0),.26,.26,"8f9ab8",0,8)
 	k.box(o+Vector3(0,.8,0),Vector3(.34,.9,.34),"ffd23f",0)
+	for i in 3:
+		k.box(o+q3(0,.88+.256*i,0),q3(.348,.094,.348),"29263a")
+	for side in [-1,1]:
+		var base=o+q3(0,1.94,side*.158)
+		k.box(base,q3(.232,.351,.015),"fff4d3")
+		k.box(base+q3(0,.262,side*.012),q3(.218,.069,.015),"eb5b53")
+		for j in 4: k.box(base+q3(-.01,.057+j*.047,side*.012),q3(.161-j*.019,.014,.013),"393d58")
 	k.hard=true
 
 func street(o,face=0.,s="ffe2a0"):

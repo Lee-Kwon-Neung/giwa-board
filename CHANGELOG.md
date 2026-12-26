@@ -96,3 +96,9 @@
 - tools/thunder.py, giwa_ink.py, studio.ps1과 game/art/thunder.bin을 추가했다. 기존 뼈 좌표를 유지하며 솔이의 머리와 의상 장식, 파트너 1·2단계 몸 전체와 3·4단계 장비를 Blender에서 제작한다.
 - game/shapes.gd, beast.gd, doll.gd, cel.gdshader에서 표정 키, 시선, 색 번짐과 밝은 부분의 노출을 다듬었다. hero.gd, fight.gd, main.gd에 발 접지, 교감, 지상 질주 탑승과 카메라 보정을 더했다. 놀이 시작과 감속 처리, 첫 화면의 이펙트와 세로 구도도 수정했다.
 - game/art/oath.png는 이 게임의 솔이와 찌릿을 그린 전용 생성 원화다. cinema.gd와 hud.gd에서 진화와 필살기에 연결했다. tests/thunder.gd에 얼굴·교감·진화·탑승 및 필살기 복귀 검사를 추가했다. README, PATCH_NOTES, DEV_STATUS를 갱신했다.
+
+## 2.0 · 번개동의 두 얼굴 (2026-12-26)
+
+- 주행과 진화에서 실루엣과 표정이 흐려지는 문제를 줄이기 위해 tools/thunder.py와 game/art/thunder.bin, shapes.gd, beast.gd, doll.gd를 갱신했다. design에 설정화와 16방향 모델 시트를 추가했다.
+- cel, ink, ink_pass에 재질별 빛과 시점 보정을 적용했다. motion, hero, fight, main에서 자세와 카메라, 잔상을 조정하고 하차 시 빈 메시 생성을 막았다.
+- signal, cinema, hud, town과 roster 원화, 빛 입자로 적의 피해와 진화 단계, 거리의 분위기를 구분했다. tests/thunder.gd를 확장하고 turntable.gd와 제작 문서를 추가했다.

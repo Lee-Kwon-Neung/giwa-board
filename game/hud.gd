@@ -105,6 +105,17 @@ func play():
 	# 집중선
 	var f=maxf(clampf((sp-13.)/14.,0.,1.),clampf((game.fight.fin)*2.,0.,1.))
 	pops()
+	var fx=game.fight
+	if fx.ink_hit>0. and not game.cam.is_position_behind(fx.ink_at):
+		var impact=game.cam.unproject_position(fx.ink_at)
+		var pct=clampf(1.-fx.ink_hit/.175,0.,1.)
+		for i in 13:
+			var angle=i*TAU/13.+.31
+			var ray=Vector2.from_angle(angle)
+			var edge=ray.orthogonal()*u*(1.-pct)*8.
+			var p=impact+ray*(14.+51.*pct)*u
+			var q=p+ray*u*(34.+float((i*31)%59))*(1.-pct*.65)
+			draw_colored_polygon(PackedVector2Array([p-edge,p+edge,q]),Color(GOLD if i%2 else PAPER,1.-pct))
 	if f>.02:
 		var c=size*.5
 		var seed_=int(game.t*18.)
@@ -116,16 +127,9 @@ func play():
 			var side=d.orthogonal()*far_*.011
 			draw_colored_polygon(PackedVector2Array([c+d*near,c+d*far_+side,c+d*far_-side]),Color(1,1,1,.6*f))
 	cutin()
-	# 도깨비불과 기운
-	brush_bar(Vector2(26*u,34*u),Vector2(170*u,33*u),46*u,Color(INK,.86))
-	flame(Vector2(36*u,38*u),12*u)
-	txt(BIG,Vector2(56*u,43*u),"%d"%game.got.size(),27,PAPER,0,false)
-	txt(BIG,Vector2(56*u+BIG.get_string_size("%d"%game.got.size(),0,-1,int(27*u)).x+5*u,43*u),"/ %d"%game.town.wisps.size(),16,Color(PAPER,.75),0,false)
-	var g=r.spirit/100.
-	brush_bar(Vector2(28*u,70*u),Vector2(158*u,70*u),17*u,INK)
-	brush_bar(Vector2(31*u,70*u),Vector2(31*u+124*u*g+1.,70*u),10*u,Color("7fe8ff") if g>.22 else Color("8a7f9a"))
+	device()
 	if game.timed: clock()
-	else: txt(BIG,Vector2(size.x*.5,40*u),"%d"%game.score,30,PAPER,9)
+	else: txt(BIG,Vector2(size.x*.5,115*u if size.y>size.x else 40*u),"%d"%game.score,22 if size.y>size.x else 30,PAPER,8)
 	if game.fight.fin<=0.: guide()
 	partner()
 	# 이어지는 묘기
@@ -269,18 +273,27 @@ func film_():
 	var tall=size.y>size.x
 	if C.no<C.list.size() and C.list[C.no][1]=="oath":
 		draw_rect(Rect2(Vector2.ZERO,size),INK)
-		var q=clampf(C.at/.72,0.,1.)
+		var q=clampf(C.at/C.list[C.no][0],0.,1.)
 		var height=minf(size.y*.8,size.x*.69)
 		oath_frame(Rect2(0,(size.y-height)*.5,size.x,height),q)
 		if C.white>0.: draw_rect(Rect2(Vector2.ZERO,size),Color(1,1,1,C.white))
 		return
 	var h=size.y*(.10 if not tall else .13)
+	if C.no<C.list.size() and C.list[C.no][1]=="e_eyes":
+		var burst=smoothstep(.30,.48,C.at)*(1.-smoothstep(.58,.69,C.at))
+		if burst>0.:
+			var tall_=minf(size.y*.47,size.x*.82)*burst
+			portrait(Rect2(0,(size.y-tall_)*.5,size.x,tall_),C.stage_n,1.1+.14*burst)
 	draw_rect(Rect2(0,0,size.x,h),INK)
 	draw_rect(Rect2(0,size.y-h,size.x,h+1),INK)
 	if C.line!=null:
 		var a=clampf(C.line_t*5.,0.,1.)
 		var y=size.y-h-26*u
 		var who=C.line[0]
+		var partner_id=game.fight.NAMES.find(who)
+		if partner_id>0:
+			var d=66*u
+			portrait(Rect2(16*u,y-d-43*u,d,d),partner_id,1.05+absf(sin(C.line_t*8.))*.056)
 		var n=23
 		while n>11 and BIG.get_string_size(C.line[1],0,-1,int(n*u)).x>size.x-30*u: n-=1
 		if who!="":
@@ -314,35 +327,56 @@ func film_():
 	if C.black>0.: draw_rect(Rect2(Vector2.ZERO,size),Color(INK,minf(1.,C.black)))
 	if C.T>1.5: txt(BIG,Vector2(size.x-62*u,26*u),"눌러서 넘기기",12,Color(1,1,1,.55))
 
+const PORTRAITS=preload("res://art/roster.png")
+func portrait(rect,id,zoom=1.):
+	var cell=PORTRAITS.get_size()*.5
+	var tile=Vector2((id-1)%2,floori((id-1)/2.))
+	var v=cell/zoom
+	var start=tile*cell+(cell-v)*.5
+	var cut=v
+	if rect.size.aspect()>1.: cut.y=v.x/rect.size.aspect()
+	else: cut.x=v.y*rect.size.aspect()
+	draw_texture_rect_region(PORTRAITS,rect,Rect2(start+(v-cut)*.5,cut))
+
+func meter(x,y,w,h,pct,tone):
+	var v=Vector2(x,y)*u
+	draw_rect(Rect2(v,Vector2(w,h)*u),Color("11132c"))
+	if pct>.001:
+		draw_rect(Rect2(v,Vector2(w*clampf(pct,0.,1.),h)*u),tone)
+		draw_rect(Rect2(v,Vector2(w*clampf(pct,0.,1.),1.5)*u),Color(1,1,1,.55))
+
+func device():
+	var f=game.fight
+	var low=game.rider.spirit<24.
+	var ready=f.gauge>=100.
+	var pale=Color("ffe398") if ready else Color("9bdfed")
+	var panel=Rect2(12*u,13*u,168*u,90*u)
+	plate(Rect2(panel.position+Vector2(0,3*u),panel.size),13*u,Color("0e1025"))
+	plate(panel,13*u,Color("f46448") if low else Color("ffc14d"))
+	plate(panel.grow(-3*u),10*u,Color("222543"))
+	var beat=sin(game.t*4.)
+	portrait(Rect2(21*u,22*u,53*u,53*u),f.stage,1.045+.028*beat+.13*f.swing)
+	draw_rect(Rect2(21*u,22*u,53*u,53*u),pale,false,1.35*u)
+	if low: draw_rect(Rect2(21*u,22*u,53*u,53*u),Color(1,.1,.15,.22+.12*beat))
+	txt(BIG,Vector2(82,38)*u,f.title(),12 if f.title().length()>5 else 16,PAPER,0,false)
+	var tip="Lv.%d"%game.story.lv if f.stage==1 else "%d초"%ceili(f.power)
+	txt(BIG,Vector2(82,55)*u,tip,12,pale,0,false)
+	flame(Vector2(126,50)*u,6*u)
+	txt(BIG,Vector2(136,55)*u,"%d"%game.got.size(),13,GOLD,0,false)
+	meter(82,60,86,6,game.rider.spirit/100.,RED if low else CYAN)
+	meter(82,70,86,6,f.gauge/100.,Color.WHITE if ready and beat>.1 else GOLD)
+	for i in 5: meter(22+i*30,85,26,7,f.ult/20.-i,Color("ff5572"))
+	if f.stage==3:
+		for i in f.HINT: draw_circle(Vector2(85+10*i,73)*u,3*u,GOLD if i<f.ding else INK)
+
 func partner():
 	# 파트너 이름과 진화 게이지, 대왕 체력
 	var F=game.fight
-	var y=99*u
-	var full=F.gauge>=100. and F.stage<3
-	brush_bar(Vector2(28*u,y),Vector2(158*u,y),17*u,INK)
-	var c=GOLD if not full or fmod(game.t*6.,2.)<1. else Color.WHITE
-	brush_bar(Vector2(31*u,y),Vector2(31*u+124*u*F.gauge/100.+1.,y),10*u,c)
-	var name_=("Lv%d "%game.story.lv if F.stage==1 else "")+F.title()
-	txt(BIG,Vector2(30*u,y+27*u),name_,17,PAPER,7,false)
-	if F.stage>1:
-		var w=BIG.get_string_size(name_,0,-1,int(17*u)).x
-		txt(BIG,Vector2(38*u+w,y+27*u),"%d초"%ceili(F.power),15,CYAN if F.power>8. else RED,7,false)
-	elif full: txt(BIG,Vector2(38*u+BIG.get_string_size(name_,0,-1,int(17*u)).x,y+27*u),"진화 가능!",15,c,7,false)
-	if F.stage==3:
-		for i in F.HINT:
-			var o2=Vector2(172*u+i*16*u,y)
-			draw_circle(o2,6.5*u,INK)
-			draw_circle(o2,4.8*u,GOLD if i<F.ding else Color("5a5470"))
-	# 필살기 게이지: 둘이 함께 채운다.
-	var yu=y+48*u
 	var hot=F.ult>=100.
-	brush_bar(Vector2(28*u,yu),Vector2(158*u,yu),17*u,INK)
-	for i in 5:
-		var k=clampf(F.ult/20.-i,0.,1.)
-		if k>0.: draw_colored_polygon(PackedVector2Array([Vector2((33+i*24.6)*u,yu+5*u),Vector2((37+i*24.6)*u,yu-5*u),Vector2((37+i*24.6+18*k)*u,yu-5*u),Vector2((33+i*24.6+18*k)*u,yu+5*u)]),(Color.WHITE if hot and fmod(game.t*8.+i*.4,2.)<1. else RED))
+	var full=F.gauge>=100. and F.stage<3
 	var todo=F.duty()
-	if not seen_touch: txt(BIG,Vector2(30*u,yu+27*u),"K  "+todo,16,GOLD if todo in ["필살!","진화!"] else PAPER,7,false)
-	elif hot: txt(BIG,Vector2(30*u,yu+27*u),"필살기 준비!",15,GOLD,7,false)
+	if not seen_touch: txt(BIG,Vector2(19*u,126*u),"K  "+todo,15,GOLD if todo in ["필살!","진화!"] else PAPER,6,false)
+	elif hot or full: txt(BIG,Vector2(20*u,123*u),"필살기 준비!" if hot else "진화 가능!",14,GOLD,6,false)
 	if F.hits>1: txt(BIG,Vector2(size.x-70*u,size.y*.34),"%d연타!"%F.hits,24+minf(F.hits,12),GOLD,9)
 	# 지금 누르면 딱!
 	if F.danger>.05:

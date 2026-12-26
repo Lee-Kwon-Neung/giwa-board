@@ -1,6 +1,8 @@
 extends Node3D
 # 주인공 솔이와 보드. 두 다리는 늘 보드를 딛고, 밀기·점프·착지·미끄러짐·지시 동작은 사람 동작 자료를 상체에 섞는다.
 const Kit=preload("res://kit.gd")
+const Motion=preload("res://motion.gd")
+var accent_pose=Vector4.ZERO
 const Doll=preload("res://doll.gd")
 const J=Doll.J
 var doll=Doll.new()
@@ -18,6 +20,7 @@ var blink=1.
 var foot_height=[0.,0.]
 var foot_slope=[Vector3.UP,Vector3.UP]
 var mount=0.
+var glance=0.
 var shout=0.
 var act=""        # 상체에 섞는 동작
 var act_t=0.
@@ -123,6 +126,8 @@ func pose(dt,r):
 	rest_t=rest_t+dt if stand else 0.
 	off=move_toward(off,1. if rest_t>.9 else 0.,dt*(3.2 if rest_t>.9 else 5.5))
 	var o_=smoothstep(0.,1.,off)
+	accent_pose=accent_pose.lerp(Motion.ride(r,t,rest_t,front),1.-exp(-dt*11.))
+	var mood=Motion.FACE[int(t*.48)%Motion.FACE.size()]
 	# 공중의 세 자세: 쭉 뻗어 오르기, 무릎을 당겨 멈춘 듯 떠 있기, 활짝 펴고 내려오기
 	var up_k=clampf((r.v.y-2.5)/4.,0.,1.) if air else 0.
 	var top_k=(1.-clampf((absf(r.v.y)-1.)/3.6,0.,1.)) if air and r.airtime>.12 else 0.
@@ -213,14 +218,14 @@ func pose(dt,r):
 	# --- 몸이 보는 쪽
 	facing=lerpf(facing,1. if push>=0. else (.75 if r.boost>0. else (.95 if gk==3 else (.50 if air else (.62 if o_>.3 else .34+.22*fast)))),1.-exp(-dt*9.))
 	var fy=facing*PI*.42+turn*(.30 if r.slide>.3 else .45)-ls*.30
-	var B=Basis(Vector3.UP,fy)
+	var B=Basis(Vector3.UP,fy+accent_pose.z*.34)
 	var fr=B*Vector3(1,0,0)
 	var cr0=B*Vector3(0,0,1)
 	var toe_side=clampf(tip,-1.,1.)
 	var forward=.14+low*.90-.30*up_k+.22*fall_k-.24*pop+.22*sin(thump*PI*2.)*thump+(.24 if push>=0. else 0.)+(.52 if r.boost>0. else 0.)-.10*maxf(0.,toe_side)+.16*maxf(0.,-toe_side)
 	if man>0.: forward=.16+.10*sin(t*6.)
 	if point>0.: forward-=.30*(1. if point>.52 else -1.2)
-	forward=lerpf(forward,.04,o_)
+	forward=lerpf(forward,.04,o_)+accent_pose.x*.51
 	var hp=Vector3(-.05-low*.24,L.thigh*Doll.LEG+L.shin*Doll.LEG+.135-low*.80+bump+bpos.y*.85+absorb,.03)
 	hp+=Basis(Vector3.FORWARD,-tip)*Vector3(0,hp.y,0)-Vector3(0,hp.y,0)
 	hp.x-=.10*maxf(0.,-toe_side)
@@ -299,6 +304,7 @@ func pose(dt,r):
 		if high>0. and (i==0)==(high_side<0.):
 			g=fr*.15+cr*z*.22+Vector3(0,.36,0)
 			grab=null
+		g+=fr*accent_pose.w*.46+Vector3.UP*accent_pose.y*z*.53
 		if front:
 			g=fr*.28+cr*z*.245+Vector3(0,.12+.038*sin(t*2.3),0) if i==0 else -fr*.18+cr*z*.21+Vector3(0,-.29,0)
 		if mount>.01:
@@ -438,7 +444,17 @@ func pose(dt,r):
 	was_fell=.25 if fell else was_fell-dt
 	prev=j.duplicate()
 	doll.look=(Vector3(-1.,-.1,0) if false else Vector3(.25+sin(t*.8)*.08+sin(lh)*.75,-.05-low*.12+(clampf(r.v.y*.03,-.4,.3) if air else 0.),-1.)).normalized() if not front else Vector3(1.,.02,-.35).normalized()
+	if glance>.01 and view_at!=null:
+		var target=global_transform.affine_inverse()*view_at-Vector3.UP*1.35
+		target.y=clampf(target.y*.39,-.33,.4)
+		doll.look=doll.look.slerp(target.normalized(),glance*.88)
+	if stand or front:
+		doll.look.y+=mood.w+.053*sin(t*2.7)
+		j[J.HEAD]+=Vector3.UP*mood.w*.35
 	doll.apply(j)
+	if stand or front:
+		var neck=doll.sk.get_bone_pose_rotation(Doll.HEAD)
+		doll.sk.set_bone_pose_rotation(Doll.HEAD,neck*Quaternion(Vector3.RIGHT,mood.z*.5*sin(t*1.5)))
 	blink-=dt
 	if blink<-.12: blink=randf_range(1.6,4.)
 	shout-=dt
@@ -484,9 +500,8 @@ func pose(dt,r):
 	# 서 있을 때는 기분이 바뀐다: 눈매와 입을 섞은 표정들
 	if e==0 and m==0:
 		if off>.6: 
-			var q=MOODS[int(t*.37)%MOODS.size()]
-			e=q[0]
-			m=q[1]
+			e=int(mood.x)
+			m=int(mood.y)
 		elif r.manual>0.: 
 			e=8
 			m=8
@@ -552,12 +567,9 @@ func strokes(dt,cam,r):
 		for q in T: q[1]+=dt
 		while T.size() and (T[-1][1]>.20 or T.size()>16): T.pop_back()
 		# 몸이 나아가는 만큼은 빼고, 스스로 휘두른 만큼만 센다.
-		if dt>0. and hot: T.push_front([at[i],0.])
-		elif not hot and T.size(): T.pop_back()
+		if dt>0. and hot and (i>=2 or point>0. or r.spin>.05): T.push_front([at[i],0.])
+		elif T.size(): T.pop_back()
 		if T.size()<4: continue
-		if not open:
-			im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-			open=true
 		var c=Color(["fff3d6","fff3d6","ff5fa8","7ff4ff"][i])
 		for k in T.size()-1:
 			var p=T[k][0]
@@ -566,11 +578,14 @@ func strokes(dt,cam,r):
 			var d=(p-q)
 			var s=d.cross((cam-p).normalized())
 			if s.length()<.0001: continue
+			if not open:
+				im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+				open=true
 			s=s.normalized()
 			var u0=float(k)/(T.size()-1)
 			var u1=float(k+1)/(T.size()-1)
-			var w0=(.13 if i<2 else .17)*(1.-u0*.7)
-			var w1=(.13 if i<2 else .17)*(1.-u1*.7)
+			var w0=(.037 if i<2 else .068)*(1.-u0*.91)
+			var w1=(.037 if i<2 else .068)*(1.-u1*.91)
 			for v in [[p+s*w0,u0,0.],[p-s*w0,u0,1.],[q-s*w1,u1,1.],[p+s*w0,u0,0.],[q-s*w1,u1,1.],[q+s*w1,u1,0.]]:
 				im.surface_set_color(c)
 				im.surface_set_uv(Vector2(v[1],v[2]))
@@ -611,7 +626,7 @@ func flutter(dt,cam,vel):
 				r.old[i]=pts[i]
 			r.fresh=false
 		pts[0]=a
-		var blow=-vel*.3+Vector3(sin(t*7.),.4+sin(t*6.3)*1.2,cos(t*6.1))*(1.+vel.length()*.13)
+		var blow=-vel*.42+global_basis.x*(1.55+sin(3.2*t))+Vector3(sin(t*7.),.4+sin(t*6.3)*1.2,cos(t*6.1))*(1.+vel.length()*.13)
 		for i in range(1,pts.size()):
 			var q=pts[i]
 			pts[i]=q+(q-r.old[i])*.86+(blow+Vector3(0,-6.,0))*dt*dt*7.
@@ -628,7 +643,7 @@ func flutter(dt,cam,vel):
 			for i in pts.size():
 				var d=(pts[mini(i+1,pts.size()-1)]-pts[maxi(i-1,0)]).normalized()
 				var side=d.cross((cam-pts[i]).normalized()).normalized()
-				var w=r.w*(1.+.25*i/pts.size())+(.013 if pass_==0 else 0.)
+				var w=r.w*(1.+.16*sin(i*PI/pts.size()))*(1.-.62*smoothstep(.71,1.,float(i)/(pts.size()-1)))+(.013 if pass_==0 else 0.)
 				var back=(pts[i]-cam).normalized()*(.012 if pass_==0 else 0.)
 				var e=d*(.013 if pass_==0 and i==pts.size()-1 else 0.)
 				im.surface_add_vertex(pts[i]+side*w+back+e)
@@ -642,16 +657,22 @@ func ghost(col):
 	add_child(sk)
 	var m=sk.get_meta("body")
 	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	m.get_surface_override_material(0).set_shader_parameter("tint",Color(col))
-	m.get_surface_override_material(1).set_shader_parameter("bold",0.)
+	var fade=ShaderMaterial.new()
+	fade.shader=preload("res://afterglow.gdshader")
+	fade.set_shader_parameter("paint",Color(col))
+	m.set_surface_override_material(0,fade)
+	var hide_shell=ShaderMaterial.new()
+	hide_shell.shader=fade.shader
+	m.set_surface_override_material(1,hide_shell)
 	sk.visible=false
-	return {"o":sk,"age":9.}
+	return {"o":sk,"age":9.,"fade":fade}
 func stamp(g):
 	g.age=0.
 	g.o.global_transform=doll.global_transform
 	for i in 17:
 		g.o.set_bone_pose_position(i,doll.sk.get_bone_pose_position(i))
 		g.o.set_bone_pose_rotation(i,doll.sk.get_bone_pose_rotation(i))
+		g.o.set_bone_pose_scale(i,doll.sk.get_bone_pose_scale(i))
 
 var hips=0.
 var caught=false

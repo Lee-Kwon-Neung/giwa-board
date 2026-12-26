@@ -83,7 +83,7 @@ func dress(l,own=true,low=true):
 	match l.get("wear","shirt"):
 		"hero":
 			# 솔이의 옷 한 벌
-			for q in [["hjacket",top],["hroll",l.trim],["hcollar",l.trim],["htrim",l.trim],["hbolt",l.trim],["tee",l.tee],["hscarf",l.scarf],["harms",skin],["hglove",l.trim],["hplate",top],["hbaggy",pants_(l)],["hhem",top],["hstripe",top],["hlegs",skin],["hshoe",l.shoe],["htoe","ffffff"],["hsole","ffffff"]]: k.add(q[0],q[1],0,.7 if q[0] in ["htrim","hbolt","hstripe","hplate","htoe"] else 1.)
+			for q in [["hjacket",top],["hcollar",l.trim],["htrim",l.trim],["hbolt",l.trim],["tee",l.tee],["hscarf",l.scarf],["harms",skin],["hglove",l.trim],["hplate",top],["hlegs",skin],["hbaggy",pants_(l)],["hshoe",l.shoe],["htoe","ffffff"],["hsole","ffffff"]]: k.add(q[0],q[1],30 if q[0] in ["harms","hlegs"] else 29,.7 if q[0] in ["htrim","hbolt","hstripe","hplate","htoe"] else 1.)
 		"jacket":
 			k.add("jacket"+z,top)
 			k.add("tee"+z,l.get("tee","ffffff"))
@@ -104,6 +104,7 @@ func dress(l,own=true,low=true):
 	if l.get("wear","")=="hero":
 		k.studio("sol")
 		k.cheeks()
+		k.turntable(0)
 		return finish(k,own)
 	if kind in ["shorts","skirt"]:
 		k.add("legs"+z,skin,0,.8)
@@ -146,7 +147,7 @@ func finish(k,own):
 	add_child(sk)
 	if hero_:
 		var v=Vector3.ONE
-		big={HEAD:v*1.09,SWING:v*1.09,HL:v*1.24,HR:v*1.24,OL:Vector3(1.16,1.10,1.14),OR:Vector3(1.16,1.10,1.14),TL:Vector3(.92,1,.92),TR:Vector3(.92,1,.92),SL:Vector3(.92,1,.92),SR:Vector3(.92,1,.92),HIP:Vector3(.93,1,.90),CHEST:Vector3(.96,1,.95)}
+		big={HEAD:v*1.15,SWING:v*1.15,HL:v*1.24,HR:v*1.24,OL:Vector3(1.16,1.10,1.14),OR:Vector3(1.16,1.10,1.14),TL:Vector3(.92,1,.92),TR:Vector3(.92,1,.92),SL:Vector3(.92,1,.92),SR:Vector3(.92,1,.92),HIP:Vector3(.93,1,.90),CHEST:Vector3(.96,1,.95)}
 	apply(PackedVector3Array(B))
 	return self
 var hero_=false
@@ -221,7 +222,8 @@ func face(cam,cell,mouth,gaze,iris=0.):
 	shade("view",view)
 	shade("slip",Vector2((sin(yaw)-sin(A))*.50,(sin(pit)-sin(P))*.46))
 	shade("cell",float(cell))
-	if hero_ and body.get_blend_shape_count()==3:
+	if hero_ and body.get_blend_shape_count()>=6:
+		Shapes.direct(body,Vector3(q.z,q.y,q.x),0)
 		body.set_blend_shape_value(0,float(cell in [1,3]))
 		body.set_blend_shape_value(1,float(mouth in [2,3,5,9]))
 		body.set_blend_shape_value(2,float(cell in [2,5,8]))

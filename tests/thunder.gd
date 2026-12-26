@@ -21,8 +21,25 @@ func run():
 	a.story.seen["open"]=true
 	a.start()
 	f.spawn_t=1e8
-	check(a.hero.doll.body.get_blend_shape_count()==3,"Sol facial mesh")
-	for i in [1,2]:
+	var sol=a.hero.doll.body
+	check(sol.get_blend_shape_count()==6,"Sol facial mesh + view keys")
+	var lib=a.hero.Motion
+	var count=lib.IDLE.size()+lib.RUN.size()+lib.BOARD.size()+lib.IMPACT.size()+lib.REVEAL.size()+lib.FACE.size()
+	for keys in lib.BOND.values(): count+=keys.size()
+	check(count==102,"motion targets")
+	for i in range(5):
+		var rig=a.hero.doll if not i else f.pals[i]
+		var mesh=rig.body
+		var key=mesh.get_blend_shape_count()-3
+		var good=key==(3 if not i else 5)
+		for j in 16:
+			var q=TAU*j/16.
+			rig.Shapes.direct(mesh,Vector3(sin(q),0.,cos(q)),i)
+			var amt=mesh.get_blend_shape_value(key)
+			good=good and is_finite(amt) and (j!=4 or amt>.55) and (j!=0 or absf(amt)<.001)
+			good=good and mesh.mesh.get_blend_shape_name(key)=="Profile"
+		check(good,"16 directions %d"%i)
+	for i in [1,2,3,4]:
 		var o=f.pals[i]
 		o.emote(.7,.8,.4)
 		check(absf(o.body.get_blend_shape_value(1)-.8)<.01,"jaw %d"%i)
@@ -47,7 +64,7 @@ func run():
 			if not c.on: break
 			calls[c.list[c.no][1]]=true
 			a.step(1./60.)
-		check(not c.on and calls.has("oath") and calls.has("e_pose") and f.pals[stage].visible,"evolution %d"%stage)
+		check(not c.on and calls.has("e_call") and calls.has("oath") and calls.has("e_pose") and f.pals[stage].visible,"evolution %d"%stage)
 		frames(45)
 		if stage==2:
 			r.boost=1.

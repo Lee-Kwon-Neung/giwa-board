@@ -1,5 +1,10 @@
 extends Node3D
 # 파트너, 몬스터, 진화, 번개와 충격 고리. 보드를 타는 동안 파트너가 알아서 싸우고, 플레이어는 들이받고 밟고 진화시킨다.
+const SignalArt=preload("res://signal.gd")
+const Motion=preload("res://motion.gd")
+var recoil=0.
+var ink_hit=0.
+var ink_at=Vector3.ZERO
 const Kit=preload("res://kit.gd")
 var bun
 var accent=0.
@@ -115,6 +120,7 @@ func setup(g):
 			b.visible=false
 			foes.append({"o":b,"k":q[0],"on":false,"p":Vector3.ZERO,"v":Vector3.ZERO,"hp":0.,"t":0.,"yaw":0.,"dead":0.,"free":0.,"phase":0,"hit":0.,"act":0.,"cool":0.,"size":1.,"y":0.,"ramt":0.,"max":1.,"cap":false,"open":0.})
 			crown(foes[-1])
+			SignalArt.install(foes[-1],MID[q[0]],WIDE[q[0]])
 	zap.mesh=ImmediateMesh.new()
 	zap.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var m=StandardMaterial3D.new()
@@ -561,6 +567,9 @@ func strike(f,n,dir,ram=false,how=""):
 	dir=dir.normalized() if dir.length()>.01 else Vector3.FORWARD
 	# 0 톡, 1 쾅, 2 마지막 한 방
 	var tier=2 if f.hp<=0. and (ram or n>=4. or (heavy(f) or f.k in ["vend","kick"])) else (1 if ram or n>=2. or f.hp<=0. else 0)
+	if tier>0 and ink_hit<=0. and mono_t<=0.:
+		ink_at=c
+		ink_hit=.175 if tier==2 else .115
 	if fin<=0.: ult=minf(100.,ult+minf(n,8.)*2.+(6. if f.hp<=0. else 0.))
 	if not heavy(f):
 		f.v+=dir*[3.5,13.,18.][tier]
@@ -711,6 +720,7 @@ func floor_(p,y):
 func hurt_rider(from):
 	if hurt_t>0. or game.mode!="play": return
 	guard=.85
+	recoil=.39
 	hurt_t=1.6
 	game.rider.knock(game.rider.pos-from)
 
@@ -721,6 +731,7 @@ func foe(f,dt,i):
 	f.cool-=dt
 	f.ramt-=dt
 	f.hit=maxf(0.,f.hit-dt*6.)
+	SignalArt.update(f)
 	o.shade("flash",f.hit*.7)
 	if f.dead>0.: return freed(f,dt)
 	var d=R.pos-f.p
@@ -1156,7 +1167,7 @@ func pal(dt):
 	var cx=Vector3(cos(game.yaw),0,-sin(game.yaw))
 	var cz=Vector3(sin(game.yaw),0,cos(game.yaw))
 	var tall=game.hud.size.y>game.hud.size.x   # 세로 화면은 폭이 좁다
-	var goal=R.pos+cx*side*[0.,1.4,1.75,2.9,2.0][show]*(.72 if tall else 1.)-cz*[0.,.3,.6,1.8,.8][show]*(2. if tall else 1.)+R.n*.3*float(R.on_wall())+Vector3(0,[0.,.28,.2,.7,.75+.15*sin(t*2.2)][show],0)
+	var goal=R.pos+cx*side*[0.,1.29,1.54,2.17,1.94][show]*(.65 if tall else 1.)-cz*[0.,.32,.63,1.47,1.26][show]*(1.6 if tall else 1.)+R.n*.3*float(R.on_wall())+Vector3(0,[0.,.28,.2,.7,.75+.15*sin(t*2.2)][show],0)
 	if game.mode=="title": goal=R.pos+(Vector3(.31,.53,-1.69) if tall else Vector3(-.33,.05,-1.28))
 	# 찌릿은 가끔 넘어졌다가 허겁지겁 뛰어온다.
 	trip_t-=dt
@@ -1221,6 +1232,8 @@ func pal(dt):
 		if nap<=0.: game.tell("찌릿이 깼다! 다시 힘내 보자")
 	if swing>0. and f!=null: goal=goal.lerp(f.p,.3*swing_)
 	if pal_at.distance_to(goal)>14.: pal_at=goal
+	if game.mode=="play" and R.state=="ground" and f==null and saddle<=0. and fun=="" and nap<=0. and ride_<=0.:
+		goal+=R.v.limit_length(26.)*.038
 	var was=pal_at
 	pal_at=pal_at.lerp(goal,1.-exp(-dt*(9.+R.v.length()*.35)))
 	var vel=(pal_at-was)/maxf(dt,.0001)
@@ -1285,7 +1298,7 @@ func pal(dt):
 	var resting=game.mode=="play" and sp<.07 and f==null and fun=="" and nap<=0. and ride_<=0.
 	sniff=move_toward(sniff,float(resting and fmod(t,8.)<1.65),dt*3.)
 	var yawn=float(resting)*smoothstep(.45,.95,cos(t*.81))
-	if show<=2:
+	if show<=4:
 		var close_eyes=maxf(float(nap>0.),maxf(yawn,1.-smoothstep(.01,.10,absf(pal_blink))))
 		var jaw=maxf(swing_,maxf(yawn,.35+.28*sin(t*19.) if fun=="snack" else (.52 if happy else .06)))
 		o.emote(close_eyes,jaw,maxf(float(f!=null),wind))
@@ -1296,6 +1309,32 @@ func pal(dt):
 			o.sk.set_bone_pose_rotation(1,head*Quaternion.from_euler(tilt))
 			o.sk.set_bone_pose_position(1,o.sk.get_bone_pose_position(1)+Vector3(0,-.067*sniff+.012*sin(t*4.),.019*sniff))
 			o.put(6,Vector3.ZERO,Vector3(.08*cos(t*3.),sin(t*(8. if happy else 3.))*.54-ear.x*.46,.1*sin(4.*t)))
+	var acting=Vector4.ZERO
+	if fun!="" or ride_>.1:
+		var track=fun if fun!="" else "perch"
+		var pct=1.-fun_t/FUN[fun] if fun!="" else .5+.5*sin(t*2.)
+		acting=Motion.sample(Motion.BOND[track],pct)
+	elif recoil>0. or swing>0.:
+		var hit=4 if recoil>0. else beat%4
+		acting=Motion.IMPACT[(show-1)*5+hit]*sin(PI*clampf(recoil/.39 if hit==4 else swing,0.,1.))
+		o.position+=o.basis.z*acting.w
+		o.rotation.x+=acting.x*.6
+		o.rotation.y+=acting.z*.78
+	if not o.held:
+		var head_q=o.sk.get_bone_pose_rotation(1)
+		o.sk.set_bone_pose_rotation(1,head_q*Quaternion.from_euler(Vector3(acting.x,acting.z*.4,acting.z*.38)))
+		var neck=o.sk.get_bone_pose_position(1)
+		o.sk.set_bone_pose_position(1,neck+Vector3.UP*.085*acting.y)
+		for b in ([8,9,10] if show<=2 else [11,12,10]):
+			var q=o.sk.get_bone_pose_rotation(1)
+			var rel=o.rest[b]-o.rest[1]
+			var local=o.sk.get_bone_pose_position(b)-o.rest[b]
+			o.sk.set_bone_pose_position(b,o.sk.get_bone_pose_position(1)+q*rel+local*.3)
+			o.sk.set_bone_pose_rotation(b,q*o.sk.get_bone_pose_rotation(b))
+		if show!=2:
+			for arm in [2,3]:
+				var flip=1. if arm==2 else -1.
+				o.sk.set_bone_pose_rotation(arm,o.sk.get_bone_pose_rotation(arm)*Quaternion.from_euler(Vector3(-acting.y,0,flip*acting.w)))
 	if fun=="snack":
 		var bite=1.-fun_t/FUN.snack
 		bun.visible=bite<.8
@@ -1491,6 +1530,8 @@ func run(dt):
 	game.dim=lerpf(game.dim,0.74 if fin>FIN*.36 else 0.,1.-exp(-dt/maxf(.05,game.pace_now)*7.))
 	t+=dt
 	frame+=dt
+	recoil=maxf(0.,recoil-dt)
+	ink_hit=maxf(0.,ink_hit-dt/maxf(.05,game.pace_now))
 	accent=maxf(0.,accent-dt/maxf(.05,game.pace_now))
 	var on_beat=frame>=1./24.
 	if on_beat: frame=fmod(frame,1./24.)
@@ -1694,6 +1735,8 @@ func draw():
 func clear():
 	saddle=0.
 	guard=0.
+	ink_hit=0.
+	recoil=0.
 	ride_=0.
 	accent=0.
 	bun.visible=false

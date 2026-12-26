@@ -1,8 +1,10 @@
 shader_type spatial;
 // 인물은 셀화(납작한 색과 두 단계 빛), 배경은 붓으로 칠한 물감 그림. COLOR.a*32가 무늬 번호.
 render_mode specular_disabled;
+#include "res://ink_pass.gdshaderinc"
 uniform sampler2D atlas : filter_linear_mipmap;
 uniform float dim = 0.0;
+uniform vec2 fracture=vec2(0.);
 uniform float flash = 0.0;          // 맞았을 때 하얗게
 uniform vec4 tint = vec4(1.0, 1.0, 1.0, 0.0); // a만큼 이 색으로
 uniform float cell = 0.0;           // 표정 칸 더하기
@@ -112,7 +114,14 @@ void fragment(){
 			float white = smoothstep(0.70, 0.80, min(t.r, min(t.g, t.b)))*step(0.5, t.a)*step(u.y, 0.66); c = mix(c, t.rgb, t.a); c = mix(c, e.rgb, e.a*white); glow = c*t.a*0.10*white; } crease = false;
 	} else if(k == 27){ c=mix(c,c*vec3(1.0,0.87,0.72),0.19); crease=false;
 	} else if(k == 24 || k == 25){ // 물든 동네 물건
-		float a = noise(u*5.0+3.0)*0.65+noise(u*13.0)*0.35; float m = step(a, stain*0.62); float e2 = step(a, stain*0.62+0.05)*step(0.01, stain); if(k == 25){ glow = c*0.75; } c = mix(c, vec3(1.0,0.30,0.66), e2); c = mix(c, vec3(0.27,0.16,0.52), m); glow = mix(glow, vec3(0.30,0.06,0.18), e2*(1.0-m)); glow *= 1.0-m; crease = false;
+		float a = noise(u*5.0+3.0)*0.65+noise(u*13.0)*0.35; float m = step(a, stain*0.62); float e2 = step(a, stain*0.62+0.05)*step(0.01, stain); if(k == 25){ glow = c*0.75; }
+		if(fracture.x>.01){
+			float scar=abs(fract(u.y*3.9+abs(fract(u.x*2.4)-.5)*1.63)-.5);
+			float reveal=step(a,.23+fracture.x*.58);
+			float sparkline=(1.-smoothstep(.016,.035,scar))*reveal;
+			c=mix(c,vec3(1.,.28,.66),sparkline);
+			glow+=sparkline*vec3(.8,.24,.36)*(.45+fracture.y);
+		} c = mix(c, vec3(1.0,0.30,0.66), e2); c = mix(c, vec3(0.27,0.16,0.52), m); glow = mix(glow, vec3(0.30,0.06,0.18), e2*(1.0-m)); glow *= 1.0-m; crease = false;
 	} else if(k == 19){ // 환한 가게 안
 		vec2 z = vec2(1.7, 2.6); float x = fract(u.x/z.x)*z.x; float s = floor(u.y/0.42); vec2 g = vec2(floor(u.x/0.17), s); float good = step(0.14, fract(u.y/0.42))*step(fract(u.y/0.42), 0.35+0.5*hash(g))*step(u.y, 1.75); vec3 gc = 0.55+0.45*cos(6.283*(hash(g+2.0)+vec3(0.0,0.33,0.67))); vec3 w = mix(c, gc, good*0.62*clamp(0.05/px,0.0,1.0)); w = mix(w, vec3(1.0,1.0,0.94), step(2.0, u.y)*0.6); c = mix(w*0.95, w, lamp); glow = w*0.62*lamp; line = ink(min(x, z.x-x), fw.x, 5.0);
 	} else if(k == 21){ line = ink(min(fract(u.y/0.22),1.0-fract(u.y/0.22))*0.22, fw.y, 1.0)*0.6; c *= 0.94+0.1*step(0.5, fract(u.y/0.22));
@@ -134,17 +143,34 @@ void fragment(){
 	for(int i = 0; i < 3; i++){ if(spark[i].w > 0.01){ vec3 d = spark[i].xyz-wp; float l = length(d); burst += spark_c[i].rgb*smoothstep(0.42, 0.50, (1.0-l/spark[i].w)*(0.55+0.45*max(0.0, dot(wn, d/max(l,0.01)))))*0.55; } }
 	if(rim.a > 0.0){ vec3 vn = normalize(NORMAL); float f = 1.0-max(0.0, dot(vn, VIEW)); vec3 d = normalize(rim_at-wp); burst += rim.rgb*rim.a*step(0.56, f)*step(0.10, dot(wn, d)); c = mix(c, c*(rim.rgb*0.6+0.7), 0.25*rim.a*step(0.25, dot(wn, d))); }
 	if(actor > 0.5 && k != 9){ vec3 vb = normalize(NORMAL); float fb = 1.0-max(0.0, dot(vb, VIEW)); float facing_ = max(0.0, dot(normalize((INV_VIEW_MATRIX*vec4(-VIEW,0.0)).xyz), normalize(back_to*vec3(1.0,0.25,1.0)))); burst += back_c*step(0.60, fb)*step(-0.05, dot(wn, back_to))*(0.35+0.75*facing_)*(1.0-shaded); }
+	if(scene && k!=8 && k!=22){
+		// Two scales of pigment, warm edges, cooler distant facades.
+		float granule=hash(floor(wp.xz*37.+wp.y*vec2(19.,11.)))-.5;
+		float wash=noise((wp.xz+wp.y*vec2(.47,.58))*.68);
+		c*=1.+(granule*.043+.055*(wash-.5))*near;
+		c=mix(c,vec3(.54,.53,.79)*c+.044,.21*(1.-smoothstep(.02,.71,wn.y)));
+		if(k==4 || k==13){
+			float leaves=noise(wp.xz*1.3+sin(TIME*.63+wp.z)*.135);
+			float pool=smoothstep(.57,.74,noise(wp.xz*.18))*smoothstep(.31,.55,leaves);
+			c=mix(c,c*vec3(.70,.76,.91),pool*(1.-lamp));
+		}
+	}
 	float inky = 0.0; for(int i = 0; i < 3; i++){ if(zone[i].w > 0.01){ float d = length(wp.xz-zone[i].xy); if(d < zone[i].z+2.0){ d += (noise(wp.xz*0.55+wp.y*0.6)-0.5)*3.2; float a = step(d, zone[i].z)*step(zone[i].z*(1.0-zone[i].w)*1.25, d); inky = max(inky, a); burst += vec3(0.95,0.35,0.75)*a*step(zone[i].z-0.35, d)*0.8; burst += vec3(1.0,0.95,0.6)*a*step(d, zone[i].z*(1.0-zone[i].w)*1.25+0.7)*step(zone[i].w, 0.99); } } }
 	if(inky > 0.5){ float g = dot(c, vec3(0.33)); float b = step(noise(wp.xz*0.9+vec2(wp.y*1.3, TIME*0.10)), 0.36); c = mix(mix(c, vec3(g), 0.82)*vec3(0.66,0.54,0.92), vec3(0.20,0.12,0.34), b*0.72); c = max(c, vec3(0.16,0.10,0.28)); glow *= 0.12; glow += vec3(0.45,0.10,0.35)*step(abs(noise(wp.xz*0.9+vec2(wp.y*1.3, TIME*0.10))-0.375), 0.012); }
 	if(hue != 0.0){ c = mix(c, vec3(c.b, c.g*0.60, c.r), smoothstep(0.06, 0.20, c.b-c.r)); } // 힘센 갈래: 푸른 털만 주황으로
 	c = mix(c, tint.rgb, tint.a);
 	ALBEDO = k == 9 ? vec3(0.0) : c*(1.0-dim)*(1.0-tint.a); glow = mix(glow, tint.rgb, tint.a); EMISSION = glow*(1.0-line)*(1.0-dim)+(c*0.7+0.3)*burst+vec3(flash); ROUGHNESS = 1.0; if(actor>0.5 && k!=9){
 		// Stable cel exposure in both compatibility quality modes.
-		float key=dot(wn,normalize(vec3(-0.48,0.74,0.48)));
+		float key=dot(wn,normalize(vec3(-0.48,0.74,0.48)))+director.z+director.y*NORMAL.x*.17;
+		float facing=clamp(abs(dot(NORMAL,VIEW)),0.,1.);
 		float face=float(k==17||k==18||k==27);
 		float fill=smoothstep(-0.32,-0.21,key+0.25*face);
 		vec3 value=mix(c*vec3(0.72,0.68,0.84),c,fill);
-		value=mix(value,c,face*.96);
+		if(k==10) value=hair_pass(c,NORMAL,fill,1.-facing);
+		else if(k==18 || k==17 || k==30) value=skin_pass(c,key,facing,shaded);
+		else if(k==27) value=iris_pass(c,NORMAL,VIEW);
+		else if(k==28) value=lens_pass(c,NORMAL,facing);
+		else if(k==29 || k==0) value=fabric_pass(c,fill,key,smoothstep(.76,.84,1.-facing)*max(0.,wn.y));
 		value*=mix(vec3(1.0),vec3(.74,.79,.99),max(lamp*.74,shaded*.6));
 		float edge=smoothstep(.72,.78,1.-abs(dot(NORMAL,VIEW)))*smoothstep(.14,.34,wn.y);
 		value=mix(value,vec3(1.,.88,.62),edge*.32*(1.-face));

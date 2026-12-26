@@ -1,6 +1,14 @@
 # 개발 현황
 
-## 지금 상태 (2026-12-26, v1.1)
+## 지금 상태 (2026-12-26, v2.0)
+
+- 인수인계 기준 main v1.1 ae7545c에서 작업. 다음 담당자는 git fetch origin 후 HEAD와 origin/main 및 로컬 변경을 먼저 확인한다. 아래 v1.1의 상위 진화체 얼굴 관련 미완료 사항은 해결했다.
+- design/ 설정화와 16방향 시트 참조. Blender tools/thunder.py → game/art/thunder.bin → shapes.gd와 beast.gd로 네 단계 입체 모델을 처리한다. 기존 솔이 몸 리그와 shapes.bin 유지. 16방향 시점 보정은 Godot에서 상대 키 세 개를 혼합한다. 재질 분기는 ink_pass.gdshaderinc 참조.
+- motion.gd의 102개 동작 목표는 기존 관절 동작과 혼합하는 값이다. 개별 클립 102개가 아니다. signal.gd는 적 장식, cinema.gd와 hud.gd는 진화와 초상화 담당.
+- Godot thunder, ride(3분), play 통과. tests/turntable.gd로 5종 × 16방향 캡처. Chrome PC 키보드와 390×844 터치 에뮬레이션에서 오류 0건. Tomcat acb03cc521760530 파일 9개 일치 및 LAN HTTP 200 확인. DB와 세이브 형식 변경 없음.
+- 다음 검증은 실제 Android/iOS 장시간 성능과 사운드, 경사 탑승 시 손과 발의 접촉, 전체 동작 전환 육안 점검이다. 이 항목들은 미완료.
+
+## 이전 상태 (2026-12-26, v1.1)
 
 - 클로드 인수인계. 기준은 giwa-board main의 v1.0 642e00d다. PC에서 작업할 폴더 이름은 GiwaBoard 하나로 맞춘다. 작업 전에 git status -sb, git fetch origin, git rev-parse HEAD origin/main으로 비교한다. 변경이 없고 원격만 앞서면 git pull --ff-only를 쓴다. 다른 AI의 미반영 수정이 있으면 덮어쓰지 않는다.
 - 모델 수정은 README의 Blender 절차를 따른다. game/art/thunder.bin은 필수이고 기존 shapes.bin도 계속 필요하다. 솔이 몸과 상위 진화체는 기존 리그를 재사용한다. game/shapes.gd가 정점과 표정 변위를 읽고, game/beast.gd가 1·2단계 Blink, Call, Focus, TrackX, TrackY를 적용한다. 솔이 얼굴 세 키는 game/shapes.gd의 cheeks에서 생성한다.

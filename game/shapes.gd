@@ -78,6 +78,7 @@ func add(name_,color=null,kind=-1,ink=1.,face=-1,front=Vector3.RIGHT):
 static var thunder={}
 static var data=PackedByteArray()
 var morph=[]
+var key_names=[]
 func studio(id):
 	if thunder.is_empty():
 		var f=FileAccess.open("res://art/thunder.bin",FileAccess.READ)
@@ -143,12 +144,75 @@ func cheeks():
 		key[Mesh.ARRAY_NORMAL]=normals
 		morph.append(key)
 
+# Neutral mesh plus three additive corrections. Interpolate the 16 ink poses in view space.
+# Keeping three basis shapes avoids 16 copies of both mesh surfaces on mobile.
+func turntable(id):
+	var sol=id==0
+	var h=[1.32,.66,1.29,2.24,1.86][id]
+	var width=[.17,.32,.37,.46,.37][id]
+	for layer in 3:
+		var offsets=PackedVector3Array()
+		offsets.resize(p.size())
+		for i in p.size():
+			var a=p[i]
+			var coord=Vector3(a.z,a.y-h,a.x) if sol else Vector3(a.x,a.y-h,a.z)
+			var bone=bn[4*i]
+			var head=bone in [2,15] if sol else bone in ([1,8,9,10] if id<3 else [1,10,11,12])
+			var center=bone in [0,1,16] if sol else bone==0
+			if not head and not center: continue
+			var d=Vector3.ZERO
+			var w=clampf(coord.y/width,-1.,1.)
+			var profile=smoothstep(-.2,.68,coord.z/width)
+			match layer:
+				0: # chin and chest in profile
+					d.z=width*.091*profile*(1.-absf(w)) if head else coord.z*.085
+					d.x=-coord.x*.045 if head else coord.x*.06
+				1: # near cheek and far shoulder
+					d.x=width*.054*profile*(1.-absf(w)) if head else 0.
+					d.z=coord.x*(.035 if head else .065)
+				2: # overhead and low-angle foreshortening
+					d.y=width*.048*profile if head else 0.
+					d.z=width*.06*w if head else coord.z*.05
+			offsets[i]=Vector3(d.z,d.y,d.x) if sol else d
+		var key=[]
+		key.resize(Mesh.ARRAY_MAX)
+		key[Mesh.ARRAY_VERTEX]=offsets
+		var normals=PackedVector3Array()
+		normals.resize(p.size())
+		key[Mesh.ARRAY_NORMAL]=normals
+		morph.append(key)
+	key_names=["Blink","Call","Focus","TrackX","TrackY"].slice(0,morph.size()-3)
+	key_names.append_array(["Profile","Cheek","Pitch"])
+
+# front, 3/4, side, rear 3/4 and back. x=profile, y=cheek, z=shadow bias, w=line.
+const ANGLES=[
+	Vector4(.00,.00,.10,.99),Vector4(.16,.34,.06,.94),Vector4(.52,.75,.01,1.02),Vector4(.88,.97,-.04,1.09),
+	Vector4(1.,.83,-.11,1.16),Vector4(.79,.49,-.09,1.12),Vector4(.39,.29,-.04,1.04),Vector4(.12,.10,.02,1.01),
+	Vector4(.0,.0,.04,.96),Vector4(.12,-.10,.02,1.01),Vector4(.39,-.29,-.04,1.04),Vector4(.79,-.49,-.09,1.12),
+	Vector4(1.,-.83,-.11,1.16),Vector4(.88,-.97,-.04,1.09),Vector4(.52,-.75,.01,1.02),Vector4(.16,-.34,.06,.94)]
+static func direct(body,eye,id):
+	var start=body.get_blend_shape_count()-3
+	if start<0 or eye.length_squared()<.00001: return
+	var phase=fposmod(atan2(eye.x,eye.z)*16./TAU,16.)
+	var i=int(phase)%16
+	var q=ANGLES[i].lerp(ANGLES[(i+1)%16],smoothstep(0.,1.,phase-floorf(phase)))
+	var up=clampf(eye.normalized().y*1.48,-1.,1.)
+	var factor=[.91,1.,.88,.68,.77][id]
+	body.set_blend_shape_value(start,q.x*factor)
+	body.set_blend_shape_value(start+1,q.y*factor)
+	body.set_blend_shape_value(start+2,up*factor)
+	var fill=body.get_surface_override_material(0)
+	var edge=body.get_surface_override_material(1)
+	fill.set_shader_parameter("director",Vector4(q.x,q.y,q.z+.05*up,up))
+	edge.set_shader_parameter("stroke",q.w*(1.+up*.095))
+	edge.set_shader_parameter("calli",.9)
+
 func mesh():
 	Kit.mats()
 	var out=ArrayMesh.new()
 	if morph.size():
 		out.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_RELATIVE
-		var names=["Blink","Call","Focus","TrackX","TrackY"]
+		var names=key_names
 		for i in morph.size(): out.add_blend_shape(names[i])
 	for s in 2:
 		var a=[]

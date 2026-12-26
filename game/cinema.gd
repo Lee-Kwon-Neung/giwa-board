@@ -194,7 +194,7 @@ func skip():
 	if not on or T<.5: return
 	if kind=="story":
 		for i in range(no,list.size()):
-			if list[i][1] in ["oath","e_start"] and i>no:
+			if list[i][1] in ["e_call","oath","e_start"] and i>no:
 				no=i
 				at=0.
 				T=0.
@@ -285,6 +285,7 @@ func pal_(n,pos,dir,cell=0,happy=false,swing=0.,size=1.,sp=0.):
 	# 4는 슬픈 얼굴: 파트너마다 따로 그린 칸
 	o.shade("cell",float(cell if fmod(T,2.7)>.13 or cell!=0 else 1) if cell<4 else float(20+n-1-(n-1)*4))
 	o.shade("gaze",Vector2.ZERO)
+	o.direct(game.cam_at,n)
 	return o
 
 func neighbor(i,pos,dir,clip_):
@@ -397,11 +398,21 @@ func evolve(n,was):
 		S.save()
 		shots+=call("story%d"%n)
 	kind="story" if new_ else "evo"
-	shots.append([.72,"oath",[]])
-	if new_: shots+=[[1.1,"e_start",[]],[1.3,"e_wrap",[]],[1.9,"e_parts",[]],[.7,"e_eyes",[]],[2.5 if n<4 else 3.2,"e_pose",[]]]
+	shots.append([.82,"e_call",[[.08,"솔이",game.fight.NAMES[was]+", 같이 가자!"]]])
+	shots.append([.66,"oath",[]])
+	if new_: shots+=[[.92,"e_start",[]],[1.04,"e_wrap",[]],[1.52,"e_parts",[]],[.7,"e_eyes",[]],[2.12 if n<4 else 2.3,"e_pose",[]]]
 	else: shots+=[[1.7,"e_parts",[]],[.7,"e_eyes",[]],[1.9,"e_pose",[]]]
 	open(shots,game.fight.landed_evo)
 	if not new_ and on: game.audio.score("evolve8",2.6)
+
+func e_call(k,_dt):
+	arena(.1)
+	black=0.
+	var eye=O+Vector3(.47-.35*k,1.46,1.38-.37*k)
+	look(eye,O+Vector3(0,1.34,0),36.)
+	hero_("cast",O,Vector3(.05,0,1),8 if k<.27 else 2,1 if k<.29 else 2,1.04,false,.42-T+k*.24)
+	if first: game.audio.voice("hero_evo",-4.)
+	white=.35*smoothstep(.81,1.,k)
 
 func oath(k,_dt):
 	if first: game.audio.hit("charge",-5.)
@@ -502,6 +513,11 @@ func e_pose(k,_dt):
 	var q=1.-pow(1.-minf(1.,k*3.),3.)
 	var o=pal_(stage_n,O+Vector3(0,.05*sin(T*3.),0),Vector3(.25,0,1),2 if k<.75 else 1,true,maxf(0.,1.-k*5.))
 	o.shade("flash",maxf(0.,.8-k*6.))
+	var reveal=game.fight.Motion.sample(game.fight.Motion.REVEAL.slice((stage_n-2)*4,(stage_n-1)*4),k)
+	o.position+=Vector3(0,reveal.y,reveal.w)
+	o.rotation.x+=reveal.x*.42
+	o.rotation.y+=reveal.z
+	o.emote(0.,clampf(.12+reveal.y*2.,.05,1.),.8)
 	var beat=sin(PI*smoothstep(.05,.48,k))
 	match stage_n:
 		2:
@@ -512,7 +528,7 @@ func e_pose(k,_dt):
 		3:
 			o.position.y+=h*.27*beat
 			o.rotation.y-=.53*beat
-			if k>=.47 and k-_dt/2.5<.47:
+			if k>=.47 and k-_dt/list[no][0]<.47:
 				game.audio.hit("land",-4.)
 				white=.29
 				game.buzz(90)
