@@ -42,10 +42,16 @@ varying float kind;
 varying vec3 wp;
 float hash(vec2 p){ p = fract(p*vec2(0.1031, 0.1030)); p += dot(p, p.yx+33.33); return fract((p.x+p.y)*p.x*7.13+p.y); }
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
-void vertex(){ kind = floor(COLOR.a*32.0+0.5); if(clean > 0.5 && kind < 23.5){ VERTEX = vec3(0.0); } wp = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; }
+uniform bool use_cel=false;
+varying float hidden_part;
+void vertex(){
+	hidden_part=float(use_cel && UV2.y < -100.);
+ kind = floor(COLOR.a*32.0+0.5); if(clean > 0.5 && kind < 23.5){ VERTEX = vec3(0.0); } wp = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; }
 float ink(float d, float px, float w){ return (1.0-smoothstep(px*w*0.5, px*w*0.5+px, d))*clamp(0.09/px, 0.0, 1.0); }
 float rect(vec2 p, vec2 a, vec2 b, float px){ vec2 q = min(p-a, b-p); return smoothstep(-px*0.5, px*0.5, min(q.x, q.y)); }
 void fragment(){
+	if(hidden_part>.5) discard;
+
 	vec3 c = COLOR.rgb; vec2 u = UV; vec2 fw = fwidth(UV)+1e-5; float px = max(fw.x, fw.y);
 	float line = 0.0; vec3 glow = vec3(0.0); int k = int(kind+0.5); float near = clamp(0.035/px, 0.0, 1.0); bool crease = true; vec3 face_n = vec3(0.0); float has_n = 0.0; float away = length(wp-CAMERA_POSITION_WORLD);
 	bool scene = k >= 1 && k <= 23 && k != 7 && k != 9 && k != 10 && k != 15 && k != 17 && k != 18 && k != 19; float paint = 0.0;
@@ -139,7 +145,17 @@ void fragment(){
 		c *= 0.80; line *= 1.0-m*0.85; float f = 0.45+0.5*pow(1.0-max(0.0,r.y), 2.0); c = mix(c, c*0.35, m); glow += s*m*f*0.62; glow += vec3(0.75,0.85,1.0)*0.28*step(0.528-0.05*rain, p)*(1.0-m); if(rain > 0.02){ vec2 q = wp.xz*1.7; vec2 i = floor(q); float h = hash(i); float a = fract(TIME*1.6+h*7.0); float l = length(fract(q)-0.5-0.25*vec2(sin(h*40.0),cos(h*40.0))); glow += vec3(0.8,0.9,1.0)*0.26*step(abs(l-a*0.24), 0.018+fw.x*0.6)*(1.0-a)*rain*clamp(0.06/px,0.0,1.0); }
 	}
 	if(snow > 0.01 && (scene || k == 0) && k != 19 && wn.y > 0.45){ float q = noise(wp.xz*0.55+7.0)*0.6+noise(wp.xz*2.3)*0.4; float lim = k == 4 ? 0.62 : 1.05; float m = step(q, snow*lim); c = mix(c, mix(vec3(0.90,0.94,1.0), vec3(0.50,0.60,0.86), lamp)-vec3(0.10,0.07,0.0)*step(q, snow*lim-0.35)*0.4, m); line *= 1.0-m*0.8; glow *= 1.0-m*0.6; }
-	c = mix(c, scene ? c*vec3(0.40,0.36,0.46) : vec3(0.13, 0.07, 0.10), line); vec3 burst = vec3(0.0);
+	// Wash on masonry, quieter outlines on the street. Leave signs and collectibles legible.
+	if(actor<.5 && (scene || k==0)){
+		float haze=smoothstep(6.,49.,away);
+		float paper=noise(wp.xz*.91+wp.y*vec2(.39,.87));
+		float luma=dot(c,vec3(.27,.63,.10));
+		c=mix(c,vec3(luma),.18+.16*haze);
+		c=mix(c,vec3(.99,.91,.79),(.085+.077*paper)*(1.-lamp*.76));
+		c=mix(c,mix(vec3(.72,.81,.91),vec3(.42,.42,.67),lamp),.27*haze);
+		line*=.53*(1.-.83*haze);
+	}
+	c = mix(c, scene ? c*vec3(.56,.54,.66) : vec3(.13,.12,.24), line); vec3 burst = vec3(0.0);
 	for(int i = 0; i < 3; i++){ if(spark[i].w > 0.01){ vec3 d = spark[i].xyz-wp; float l = length(d); burst += spark_c[i].rgb*smoothstep(0.42, 0.50, (1.0-l/spark[i].w)*(0.55+0.45*max(0.0, dot(wn, d/max(l,0.01)))))*0.55; } }
 	if(rim.a > 0.0){ vec3 vn = normalize(NORMAL); float f = 1.0-max(0.0, dot(vn, VIEW)); vec3 d = normalize(rim_at-wp); burst += rim.rgb*rim.a*step(0.56, f)*step(0.10, dot(wn, d)); c = mix(c, c*(rim.rgb*0.6+0.7), 0.25*rim.a*step(0.25, dot(wn, d))); }
 	if(actor > 0.5 && k != 9){ vec3 vb = normalize(NORMAL); float fb = 1.0-max(0.0, dot(vb, VIEW)); float facing_ = max(0.0, dot(normalize((INV_VIEW_MATRIX*vec4(-VIEW,0.0)).xyz), normalize(back_to*vec3(1.0,0.25,1.0)))); burst += back_c*step(0.60, fb)*step(-0.05, dot(wn, back_to))*(0.35+0.75*facing_)*(1.0-shaded); }
@@ -173,8 +189,8 @@ void fragment(){
 		else if(k==29 || k==0) value=fabric_pass(c,fill,key,smoothstep(.76,.84,1.-facing)*max(0.,wn.y));
 		value*=mix(vec3(1.0),vec3(.74,.79,.99),max(lamp*.74,shaded*.6));
 		float edge=smoothstep(.72,.78,1.-abs(dot(NORMAL,VIEW)))*smoothstep(.14,.34,wn.y);
-		value=mix(value,vec3(1.,.88,.62),edge*.32*(1.-face));
-		EMISSION=mix(value,tint.rgb,tint.a)*(1.-dim)+glow*.42+burst*.42+vec3(flash);
+		value=mix(value,vec3(1.,.88,.62),edge*.11*(1.-face));
+		EMISSION=mix(value,tint.rgb,tint.a)*(1.-dim)+glow*.42+burst*.19+vec3(flash);
 		ALBEDO=vec3(0.);
 	}
 	if(blank > 0.5){ ALBEDO = vec3(0.0); EMISSION = vec3(1.0); }

@@ -15,10 +15,10 @@ vec3 iris_pass(vec3 base,vec3 n,vec3 eye){
 	return mix(base*vec3(1.,.99,.95),vec3(1.,.998,.895),glint*.58);
 }
 vec3 fabric_pass(vec3 base,float light,float key,float edge){
-	vec3 dark=base*vec3(.67,.52,.73)+vec3(.035,.014,.061);
+	vec3 dark=base*vec3(.79,.72,.85)+vec3(.024,.009,.044);
 	vec3 paint=mix(dark,base,light);
-	paint=mix(paint,base*vec3(1.06,1.04,1.)+.034,smoothstep(.83,.87,key)*.8);
-	return mix(paint,vec3(1.,.84,.58),edge*.49);
+	paint+=vec3(.018,.011,.016)*smoothstep(.78,.89,key);
+	return mix(paint,vec3(1.,.84,.58),edge*.12);
 }
 vec3 lens_pass(vec3 base,vec3 n,float eye){
 	float band=step(.56,n.y+.28*n.x)*step(n.y+.28*n.x,.73);

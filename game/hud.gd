@@ -18,6 +18,8 @@ var look=-1
 var look_at_=Vector2.ZERO
 var hold={}      # 손가락 -> 단추
 var seen_touch=false
+var touched_at=-10.
+const PARTNER_FACE=preload("res://art/jjirrit_acting.png")
 
 func _ready():
 	var f_=BIG
@@ -129,7 +131,7 @@ func play():
 	cutin()
 	device()
 	if game.timed: clock()
-	else: txt(BIG,Vector2(size.x*.5,115*u if size.y>size.x else 40*u),"%d"%game.score,22 if size.y>size.x else 30,PAPER,8)
+	elif game.score>0: txt(BIG,Vector2(size.x*.5,115*u if size.y>size.x else 40*u),"%d"%game.score,22 if size.y>size.x else 30,PAPER,8)
 	if game.fight.fin<=0.: guide()
 	partner()
 	# 이어지는 묘기
@@ -154,7 +156,7 @@ func play():
 	if game.note_t>0.:
 		var a=clampf(game.note_t*3.,0.,1.)
 		var ny=size.y*.275 if size.y>size.x else (size.y*.2+44*u if game.fight.boss!=null or game.fight.chief!=null else 122*u)
-		if game.fight.fin<=0.: sms(ny,a)
+		if game.fight.fin<=0.: sms(ny if game.fight.boss!=null or game.fight.chief!=null else (size.y*.188 if size.y>size.x else (83. if game.timed else 65.)*u),a)
 	buttons(r)
 
 func plate(r_,round_,col):
@@ -200,7 +202,7 @@ func guide():
 	var S=game.story
 	var y=64*u
 	var h=S.headline()
-	if h!="":
+	if h!="" and game.note_t<=0.:
 		var n=15
 		var w=BIG.get_string_size(h,0,-1,int(n*u)).x
 		var yy=y if size.x>size.y else size.y*.195
@@ -349,6 +351,20 @@ func device():
 	var f=game.fight
 	var low=game.rider.spirit<24.
 	var ready=f.gauge>=100.
+	if f.stage==1 and not low and not ready and f.danger<.05 and f.ult<100.:
+		var chip=Rect2(14*u,14*u,142*u,54*u)
+		plate(Rect2(chip.position+Vector2(0,2*u),chip.size),23*u,Color(INK,.28))
+		plate(chip,23*u,Color(Color("fff5da"),.94))
+		draw_texture_rect_region(PARTNER_FACE,Rect2(16*u,16*u,50*u,50*u),Rect2(0,192*(2 if f.glad>0. else 0),192,192))
+		txt(BIG,Vector2(68,35)*u,f.title(),15,INK,0,false)
+		txt(BIG,Vector2(105,35)*u,"Lv.%d"%game.story.lv,12,Color("835335"),0,false)
+		meter(68,41,76,5,game.rider.spirit/100.,Color("52b9bf"))
+		meter(68,49,76,4,f.gauge/100.,Color("ffa63d"))
+		if f.ult>0.: meter(68,56,76,3,f.ult/100.,RED)
+		if game.got.size()>0:
+			flame(Vector2(30,83)*u,7*u)
+			txt(BIG,Vector2(42,88)*u,str(game.got.size()),14,PAPER,4,false)
+		return
 	var pale=Color("ffe398") if ready else Color("9bdfed")
 	var panel=Rect2(12*u,13*u,168*u,90*u)
 	plate(Rect2(panel.position+Vector2(0,3*u),panel.size),13*u,Color("0e1025"))
@@ -465,7 +481,7 @@ func pops():
 			var w=BIG.get_string_size(p[1],0,-1,n).x
 			var k=minf(1.,p[2]*10.)*minf(1.,(p[6]-p[2])*8.)
 			o.x=clampf(o.x,w*.5+16*u,size.x-w*.5-16*u)
-			o.y=clampf(o.y,170*u,size.y-20*u)
+			o.y=clampf(o.y,(size.y*.188+60*u if size.y>size.x else 147*u) if game.note_t>0. else 113*u,size.y-20*u)
 			draw_set_transform(o,0.,Vector2.ONE*k)
 			for e in [[3.*u,INK],[0.,Color(p[3])]]:
 				var b=StyleBoxFlat.new()
@@ -515,12 +531,13 @@ func buttons(r):
 			draw_arc(s[k][0],s[k][1]*.42,.4,TAU-.6,18,PAPER,2.6*u,true)
 			draw_colored_polygon(PackedVector2Array([s[k][0]+Vector2(.62,-.05)*s[k][1],s[k][0]+Vector2(.18,-.1)*s[k][1],s[k][0]+Vector2(.5,-.5)*s[k][1]]),PAPER)
 	if not seen_touch: return
+	var opacity=1.-.52*smoothstep(1.4,2.7,game.t-touched_at)*float(joy<0 and hold.is_empty() and game.fight.danger<.05)
 	for k in ["jump","trick","pal"]:
 		var on=k in hold.values()
 		var q=s[k][1]*(.92 if on else 1.)
-		draw_circle(s[k][0]+Vector2(0,3*u),q+3*u,Color(INK,.5))
-		draw_circle(s[k][0],q+3*u,INK)
-		draw_circle(s[k][0],q,{"jump":RED,"trick":Color("2f8fe8"),"pal":Color("ffb02a") if game.fight.duty() in ["진화!","필살!","온누리!"] else Color("8a5fe8")}[k])
+		draw_circle(s[k][0]+Vector2(0,3*u),q+3*u,Color(INK,.38*opacity))
+		draw_circle(s[k][0],q+2*u,Color(INK,opacity))
+		draw_circle(s[k][0],q,Color({"jump":RED,"trick":Color("2f8fe8"),"pal":Color("ffb02a") if game.fight.duty() in ["진화!","필살!","온누리!"] else Color("8a5fe8")}[k],opacity))
 		var word="뛰기"
 		if k=="trick": word="묘기" if r.state!="ground" else "질주"
 		elif k=="pal":
@@ -530,12 +547,13 @@ func buttons(r):
 		elif r.state=="air" and r.twice: word="도약"
 		txt(BIG,s[k][0]+Vector2(0,q*.2),word,q*(.56 if word.length()<3 else .46)/u,PAPER,5)
 	var c=from if joy>=0 else Vector2(82*u,size.y-88*u)
-	draw_circle(c,50*u,Color(INK,.34))
-	draw_arc(c,50*u,0,TAU,40,Color(PAPER,.75),3*u,true)
-	draw_circle(c+game.stick*34*u,24*u,INK)
-	draw_circle(c+game.stick*34*u,21*u,PAPER)
+	draw_circle(c,50*u,Color(INK,.32*opacity))
+	draw_arc(c,50*u,0,TAU,40,Color(PAPER,.75*opacity),3*u,true)
+	draw_circle(c+game.stick*34*u,24*u,Color(INK,opacity))
+	draw_circle(c+game.stick*34*u,21*u,Color(PAPER,opacity))
 
 func down(p,id):
+	touched_at=game.t
 	var s=spots()
 	if game.cinema.on: return game.cinema.skip()
 	if game.menu.open!="": return game.menu.press(p)
@@ -586,6 +604,7 @@ func up(id):
 	if id==look: look=-1
 
 func drag(p,id):
+	touched_at=game.t
 	if game.menu.open!="": return
 	if id==joy:
 		var d=(p-from)/(50*u)

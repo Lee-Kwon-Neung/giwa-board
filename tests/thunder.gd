@@ -44,6 +44,35 @@ func run():
 		o.emote(.7,.8,.4)
 		check(absf(o.body.get_blend_shape_value(1)-.8)<.01,"jaw %d"%i)
 	frames(115)
+	for rig in [a.hero.doll,f.pals[1]]:
+		var face=rig.drawing
+		check(face!=null and face.mat.get_shader_parameter("sheet").get_width()==1728,"field atlas")
+		var keys={}
+		var joint=1 if face.cat else 2
+		var basis=Basis(rig.sk.get_bone_pose_rotation(joint))
+		var pos=rig.sk.get_bone_pose_position(joint)
+		for n in 16:
+			var theta=n*TAU/16.
+			var aim=Vector3(-sin(theta),0.,cos(theta)) if face.cat else Vector3(cos(theta),0.,sin(theta))
+			face.update_pose(rig.sk,rig.sk.global_transform*(pos+basis*aim*12.),n%6,.0)
+			keys[face.key]=true
+		check(keys.size()==16 and face.visible and face.base.get_shader_parameter("use_cel"),"16 acting angles")
+		face.update_pose(rig.sk,rig.sk.global_transform*(pos+basis.y*12.),0,.0)
+		check(not face.visible and not face.line.get_shader_parameter("use_cel"),"overhead mesh fallback")
+	var origin=r.pos
+	var old_v=r.v
+	r.state="ground"
+	for speed in [0.,3.,11.]:
+		r.v=r.ahead*speed
+		check(is_equal_approx(a.acting_period(),1./(12. if speed==0. else (16. if speed==3. else 24.))),"cadence "+str(speed))
+	r.v=r.ahead*6.
+	f.outing=2.7
+	for j in 40: f.companion_goal(.016,origin+Vector3.LEFT,Vector3.RIGHT)
+	check(f.look_back,"look back while leading")
+	f.outing=9.1
+	for j in 35: f.companion_goal(.016,origin+Vector3.LEFT,Vector3.RIGHT)
+	check(f.perch>.98,"hop onto deck")
+	r.v=old_v
 	for kind in ["snack","pet","hug","five"]:
 		a.hero.off=1.
 		a.hero.rest_t=1.1

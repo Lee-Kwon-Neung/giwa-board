@@ -28,7 +28,7 @@ var act_w=0.
 var facing=0.     # 0이면 옆, 1이면 앞을 본다
 var hands=[Vector3.ZERO,Vector3.ZERO]
 var roll_w=0.
-const LOOK={"skin":"ffc49c","hair":"232c66","streak":"ffd23f","style":"hero","lively":true,"wear":"hero","top":"ffc21f","trim":"1c2350","tee":"ffffff","scarf":"f03a30","bottom":"2a3466","shoe":"f03a30","face":0}
+const LOOK={"skin":"ffd0a5","hair":"232c66","streak":"ffd23f","style":"hero","lively":true,"wear":"hero","top":"ffc21f","trim":"1c2350","tee":"ffffff","scarf":"f03a30","bottom":"2a3466","shoe":"f03a30","face":0}
 
 func part(f,parent):
 	var k=Kit.new()
@@ -325,12 +325,21 @@ func pose(dt,r):
 		j[[J.LL,J.LR][i]]=e[0]
 		j[[J.WL,J.WR][i]]=e[1]
 	# 오래 서 있으면 저절로 논다.
-	if rest_t>5. and act=="":
-		play(["nose","nose","dance","phone","arms","chest"][randi()%6])
+	if rest_t>7. and act=="" and touch==null:
+		play(["goggles","dance","phone","chest"][randi()%4])
 		rest_t=2.
 	# 사람 동작을 상체에 섞기
 	point=maxf(0.,point-dt)
-	if act=="nose":
+	if act=="goggles":
+		act_t+=dt
+		var lift=smoothstep(.0,.45,act_t)*(1.-smoothstep(.81,1.28,act_t))
+		var upper=j[J.UR]
+		var reach=j[J.HEAD]+fr*.155+cr*.15+Vector3.UP*(.24+.019*sin(act_t*17.))
+		var elbow=knee(upper,reach,L.arm,L.fore,cr*.74-Vector3.UP*.64)
+		j[J.LR]=j[J.LR].lerp(elbow[0],lift)
+		j[J.WR]=j[J.WR].lerp(elbow[1],lift)
+		if act_t>1.28: act=""
+	elif act=="nose":
 		act_t+=dt
 		var e_=sin(clampf(act_t/1.1,0.,1.)*PI)
 		var u=j[J.UR]
@@ -447,10 +456,18 @@ func pose(dt,r):
 	if glance>.01 and view_at!=null:
 		var target=global_transform.affine_inverse()*view_at-Vector3.UP*1.35
 		target.y=clampf(target.y*.39,-.33,.4)
-		doll.look=doll.look.slerp(target.normalized(),glance*.88)
+		doll.look=doll.look.slerp(target.normalized(),glance*.975)
 	if stand or front:
 		doll.look.y+=mood.w+.053*sin(t*2.7)
 		j[J.HEAD]+=Vector3.UP*mood.w*.35
+	if stand and off>.8 and act=="" and touch==null:
+		var breathe=.009*sin(t*3.3)
+		for joint in [J.HEAD,J.NECK,J.UL,J.UR]: j[joint].y+=breathe
+		if gaze_at!=null and glance>.75:
+			var toward=global_transform.affine_inverse()*gaze_at-j[J.HEAD]
+			doll.look=doll.look.slerp(toward.normalized(),.24)
+	elif sp>5. and not air and not fell and gaze_at!=null:
+		doll.look=doll.look.slerp((global_transform.affine_inverse()*gaze_at-j[J.HEAD]).normalized(),.32*smoothstep(.45,.9,sin(t*1.4)))
 	doll.apply(j)
 	if stand or front:
 		var neck=doll.sk.get_bone_pose_rotation(Doll.HEAD)

@@ -83,7 +83,7 @@ func dress(l,own=true,low=true):
 	match l.get("wear","shirt"):
 		"hero":
 			# 솔이의 옷 한 벌
-			for q in [["hjacket",top],["hcollar",l.trim],["htrim",l.trim],["hbolt",l.trim],["tee",l.tee],["hscarf",l.scarf],["harms",skin],["hglove",l.trim],["hplate",top],["hlegs",skin],["hbaggy",pants_(l)],["hshoe",l.shoe],["htoe","ffffff"],["hsole","ffffff"]]: k.add(q[0],q[1],30 if q[0] in ["harms","hlegs"] else 29,.7 if q[0] in ["htrim","hbolt","hstripe","hplate","htoe"] else 1.)
+			for q in [["hjacket",top],["hcollar",l.trim],["htrim",l.trim],["hbolt",l.trim],["tee",l.tee],["hscarf",l.scarf],["harms",skin],["hglove",l.trim],["hplate",top],["hlegs",skin],["hbaggy",pants_(l)],["hshoe",l.shoe],["htoe","ffffff"],["hsole","ffffff"]]: k.add(q[0],q[1],30 if q[0] in ["harms","hlegs"] else 29,.24 if q[0] in ["htrim","hbolt","hstripe","hplate","htoe","tee","hsole"] else .8)
 		"jacket":
 			k.add("jacket"+z,top)
 			k.add("tee"+z,l.get("tee","ffffff"))
@@ -202,6 +202,7 @@ var look=null
 
 # 살아 있는 얼굴: 카메라가 보는 각도에 맞는 그림을 고른다. 바뀌는 자리에서 깜빡거리지 않게 조금 버틴다.
 var view=0
+var drawing
 func face(cam,cell,mouth,gaze,iris=0.):
 	var H=(sk.global_transform*Transform3D(Basis(sk.get_bone_pose_rotation(HEAD)).scaled_local(big.get(HEAD,Vector3.ONE)),sk.get_bone_pose_position(HEAD))).affine_inverse()
 	var q=H*cam-Vector3(.0162,.1485,0)
@@ -224,6 +225,9 @@ func face(cam,cell,mouth,gaze,iris=0.):
 	shade("cell",float(cell))
 	if hero_ and body.get_blend_shape_count()>=6:
 		Shapes.direct(body,Vector3(q.z,q.y,q.x),0)
+		if drawing==null: drawing=preload("res://cels.gd").new().bind(self,false)
+		var row=1 if cell==1 else (2 if cell==3 else (4 if cell in [5,6] else (3 if cell in [2,4,7] else (5 if mouth in [1,2,3,5,9] else 0))))
+		drawing.update_pose(sk,cam,row,sway.x*.09+sway.z*.08)
 		body.set_blend_shape_value(0,float(cell in [1,3]))
 		body.set_blend_shape_value(1,float(mouth in [2,3,5,9]))
 		body.set_blend_shape_value(2,float(cell in [2,5,8]))

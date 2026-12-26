@@ -35,6 +35,44 @@ var power=0.        # 진화가 이어지는 남은 시간
 var pal_at=Vector3.ZERO
 var pal_v=Vector3.ZERO
 var pal_yaw=0.
+var outing=0.
+var run_ahead=0.
+var perch=0.
+var worry=0.
+var brake=0.
+var prev_speed=0.
+var lane_side=-1.
+var look_back=false
+
+# Only improvise while both friends are free. Keep attacks and authored scenes authoritative.
+func companion_goal(dt,goal,cx):
+	var r=game.rider
+	var speed=r.v.length()
+	outing=fposmod(outing+dt,14.)
+	if prev_speed-speed>1.8: brake=minf(1.,prev_speed*.066)
+	prev_speed=speed
+	brake=move_toward(brake,0.,dt*2.4)
+	worry=move_toward(worry,float(r.bail>0. or r.stun>.12),dt*6.)
+	var lap=smoothstep(.8,2.6,outing)*(1.-smoothstep(3.65,5.4,outing))
+	run_ahead=lerpf(run_ahead,lap*smoothstep(3.,6.5,speed),1.-exp(-dt*4.))
+	look_back=run_ahead>.68
+	var board_ride=speed>2. and speed<10. and outing>9. and outing<10.7 and r.spin<=0. and r.bail<=0.
+	perch=move_toward(perch,float(board_ride),dt*3.2)
+	var lead=run_ahead*2.1+brake*.86
+	var sniff_walk=(.5+.5*sin(t*2.1))*(1.-smoothstep(.1,2.,speed))
+	var to=goal+r.ahead*(lead+.27*sniff_walk)+cx*lane_side*.13*sin(t*2.)
+	var quiet=1.-smoothstep(.3,2.,speed)
+	if quiet>0.:
+		var floor_y=clampf(floor_(to,r.pos.y),r.pos.y-.28,r.pos.y+.28)
+		to.y=lerpf(to.y,floor_y+.023,quiet)
+	to.y+=.075*absf(sin(t*9.))*smoothstep(3.,8.,speed)
+	to=to.lerp(r.pos+cx*lane_side*.64+Vector3.UP*.14,worry)
+	to=to.lerp(r.pos-r.ahead*.48+cx*lane_side*.17+Vector3.UP*(.14+.32*sin(perch*PI)),perch)
+	var start=r.pos+Vector3.UP*.55
+	if r.ray(start,to+Vector3.UP*.38)!=null:
+		to=r.pos+cx*lane_side*.48+Vector3.UP*.46
+	return to
+
 var swing=0.
 var wait=1.
 var call_t=0.       # 공격 지시 쉬는 시간
@@ -1162,7 +1200,7 @@ func pal(dt):
 	glad-=dt
 	pal_blink-=dt
 	if pal_blink<-.1: pal_blink=randf_range(1.5,4.)
-	var side=-1. if sin(t*.23)>-.6 else 1.
+	var side=lane_side if show==1 else (-1. if sin(t*.23)>-.6 else 1.)
 	# 화면에서 늘 주인공 옆에 보이게, 카메라를 가리지 않게
 	var cx=Vector3(cos(game.yaw),0,-sin(game.yaw))
 	var cz=Vector3(sin(game.yaw),0,cos(game.yaw))
@@ -1234,8 +1272,19 @@ func pal(dt):
 	if pal_at.distance_to(goal)>14.: pal_at=goal
 	if game.mode=="play" and R.state=="ground" and f==null and saddle<=0. and fun=="" and nap<=0. and ride_<=0.:
 		goal+=R.v.limit_length(26.)*.038
+	if show==1 and f!=null and R.v.length()<.45 and R.state=="ground" and fun=="" and fin<=0. and ride_<=0. and nap<=0. and swing<=0. and five<=0. and game.mode=="play":
+		goal.y=clampf(floor_(goal,R.pos.y),R.pos.y-.28,R.pos.y+.28)+.02
+	var solo=show==1 and game.mode=="play" and R.state=="ground" and f==null and fun=="" and nap<=0. and ride_<=0. and trip<=0. and five<=0. and fin<=0. and swing<=0. and not game.cinema.on
+	if solo:
+		goal=companion_goal(dt,goal,cx)
+	else:
+		look_back=false
+		perch=0.
+		run_ahead=0.
+		worry=0.
+		prev_speed=R.v.length()
 	var was=pal_at
-	pal_at=pal_at.lerp(goal,1.-exp(-dt*(9.+R.v.length()*.35)))
+	pal_at=pal_at.lerp(goal,1.-exp(-dt*(9.+R.v.length()*.35+smoothstep(1.7,3.7,pal_at.distance_to(goal))*8.)))
 	var vel=(pal_at-was)/maxf(dt,.0001)
 	if saddle>0.: pal_at=pal_at.lerp(goal,saddle)
 	var face=atan2(R.ahead.x,R.ahead.z) if R.v.length()>2. else pal_yaw
@@ -1243,6 +1292,11 @@ func pal(dt):
 	if f!=null:
 		face=atan2(f.p.x-pal_at.x,f.p.z-pal_at.z)
 		eye_=center(f)
+	elif solo and (look_back or worry>.1 or (R.v.length()<.45 and fmod(t,8.)<2.)):
+		face=atan2(R.pos.x-pal_at.x,R.pos.z-pal_at.z)
+	elif solo and R.v.length()<.45:
+		face=atan2(game.cam_at.x-pal_at.x,game.cam_at.z-pal_at.z)+.17*sin(t*1.7)
+		eye_=game.cam_at
 	elif fun!="" or glad>0. or five>0.: face=atan2(R.pos.x-pal_at.x,R.pos.z-pal_at.z)
 	if game.mode=="title":
 		face=atan2(game.cam_at.x-pal_at.x,game.cam_at.z-pal_at.z)
@@ -1252,9 +1306,9 @@ func pal(dt):
 	pal_yaw=lerp_angle(pal_yaw,face,1.-exp(-real*11.))
 	H.gaze_at=center(f) if f!=null else (pal_at+Vector3(0,EYES[show],0) if glad>0. or five>0. or sin(t*.5)>.6 else null)
 	var sp=clampf(R.v.length()/18.,0.,1.)
-	o.position=pal_at+Vector3(0,sin(t*3.)*.07*(1.-ride_),0)
+	o.position=pal_at+Vector3(0,sin(t*3.)*(.009 if show==1 and R.v.length()<.45 else .07)*(1.-ride_),0)
 	o.rotation=Vector3(sp*.22,pal_yaw,R.lean*-.3)
-	var happy=glad>0. or five>0.
+	var happy=glad>0. or five>0. or look_back or perch>.4
 	var hop=absf(sin(t*13.))*.16*float(glad>0. and f==null)
 	o.position.y+=hop
 	if fin>0.: wind=0.
@@ -1301,7 +1355,7 @@ func pal(dt):
 	if show<=4:
 		var close_eyes=maxf(float(nap>0.),maxf(yawn,1.-smoothstep(.01,.10,absf(pal_blink))))
 		var jaw=maxf(swing_,maxf(yawn,.35+.28*sin(t*19.) if fun=="snack" else (.52 if happy else .06)))
-		o.emote(close_eyes,jaw,maxf(float(f!=null),wind))
+		o.emote(close_eyes,maxf(jaw,worry),maxf(float(f!=null and swing>0.),wind))
 		o.shade("gaze",gaze*.86)
 		if not o.held:
 			var head=o.sk.get_bone_pose_rotation(1)
@@ -1473,7 +1527,7 @@ func pose_pal(o,show,sp,swing_,happy):
 		o.put(1,Vector3(0,.012*w,.03*sp-.10*swing_),Vector3(-.10-.45*swing_,sin(t*1.3)*.12,sin(t*2.)*.06),Vector3(1.07-w*.01,1.05+w*.012,1.07)*fat)
 		for i in 2:
 			var s=1. if i else -1.
-			o.put(2+i,Z,Vector3(-.3*sp-2.2*swing_-2.4*maxf(up*float(i==0),cheer*.9),0,s*(.25+.4*sp+.12*sin(t*7.+i)+.9*sin(spin_*PI))),Vector3.ONE*1.22)
+			o.put(2+i,Z,Vector3(-.3*sp-2.2*swing_-2.4*maxf(up*float(i==0),cheer*.9),0,s*(.045+.48*sp+.055*sin(t*7.+i)+.9*sin(spin_*PI))),Vector3.ONE*1.04)
 			o.put(8+i,Z,Vector3(e.z*1.1+.1*w*.4,0,s*(.10*sin(t*2.6+i)+.35*cheer-e.y*.5)-e.x*.8))
 		for i in 2: o.put(4+i)
 		o.put(6,Z,Vector3(.15-e.z*.45,sin(t*(5.+13.*float(happy)))*(.3+.45*cheer)-e.x*.5,0))
@@ -1533,8 +1587,9 @@ func run(dt):
 	recoil=maxf(0.,recoil-dt)
 	ink_hit=maxf(0.,ink_hit-dt/maxf(.05,game.pace_now))
 	accent=maxf(0.,accent-dt/maxf(.05,game.pace_now))
-	var on_beat=frame>=1./24.
-	if on_beat: frame=fmod(frame,1./24.)
+	var period=game.acting_period() if trip<=0. and not look_back and perch<=0. else 1./24.
+	var on_beat=frame>=period
+	if on_beat: frame=fmod(frame,period)
 	for f in foes: f.o.held=not on_beat and f.dead<=0.
 	for i in range(1,5): pals[i].held=not on_beat
 	call_t-=dt

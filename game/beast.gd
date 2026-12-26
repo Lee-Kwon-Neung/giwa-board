@@ -38,7 +38,15 @@ func put(i,move=Vector3.ZERO,turn=Vector3.ZERO,size=Vector3.ONE):
 	sk.set_bone_pose_rotation(i,Quaternion.from_euler(turn))
 	sk.set_bone_pose_scale(i,size)
 
+var drawing
 func direct(cam,id):
+	if id==1 and body.get_surface_override_material(0)!=null:
+		if drawing==null: drawing=preload("res://cels.gd").new().bind(self,true)
+		var blink=body.get_blend_shape_value(0)
+		var call_=body.get_blend_shape_value(1)
+		var row=1 if blink>.6 else (3 if body.get_blend_shape_value(2)>.77 else (4 if call_>.85 else (5 if call_>.36 else 0)))
+		if body.get_surface_override_material(0).get_shader_parameter("cell")==1. and blink<.6: row=2
+		drawing.update_pose(sk,cam,row,sk.get_bone_pose_rotation(8).z*.08)
 	var eye=global_transform.affine_inverse()*cam-rest[1]
 	Shapes.direct(body,sk.get_bone_pose_rotation(1).inverse()*eye,id)
 

@@ -6,7 +6,7 @@ root=Path(__file__).resolve().parent.parent
 sys.path.insert(0,str(root/'tools'))
 import giwa_ink
 bpy.ops.wm.read_factory_settings(use_empty=True)
-navy='20244e'; blue='4789e6'; frost='99ebff'; ivory='fff2de'; gold='ffbc26'; black='211831'; red='e83b3f'
+navy='20244e'; blue='72bcff'; frost='99ebff'; ivory='fff2de'; gold='ffbc26'; black='211831'; red='e83b3f'
 def xyz(p):return p[0],-p[2],p[1]
 def begin():
     global verts,faces,meta
@@ -78,12 +78,9 @@ def hero():
             z=s*(.060+.064*i)
             lock(2,hair,[(.014,1.47,z*.25,.056),(.105,1.462,z*.61,.061),(.15-i*.032,1.406,z,.046),(.174-i*.04,1.335-i*.034,z*1.2,0)],11,k=10)
         # shoe laces, ankle guards, reflective stripes and zipper teeth
-        for j in range(3):
-            x=.04+.026*j
-            lock(11 if s<0 else 14,ivory,[(x,.161-j*.009,s*.128-.05,.006),(x+.009,.183-j*.008,s*.128,.007),(x,.161-j*.009,s*.128+.05,.006)],6,ink=.24)
+        # One set of laces on the boot below keeps the silhouette clean.
         lock(1,'ff9230',[(.063,.823,s*.144,.004),(.126,.876,s*.093,.014),(.123,.910,s*.070,.001)],8)
-        for j in range(3):
-            ball(1,ivory,(.133,.864+.028*j,s*.075),(.012,.007,.013),7,4,ink=.2)
+
     lock(2,gold,[(.028,1.52,.006,.024),(.131,1.491,.026,.048),(.166,1.423,-.016,.029),(.179,1.43,.017,.021),(.186,1.316,-.030,0)],10,k=10)
     lock(2,'fff098',[(.155,1.498,.041,.002),(.175,1.475,.023,.009),(.191,1.442,-.018,0)],6,ink=0)
     ball(1,navy,(.129,1.056,0),(.025,.047,.047))
@@ -224,36 +221,43 @@ def cub(stage):
         s=2*i-1
         for front in [True,False]:
             b=(2 if front else 4)+i
-            x=s*((.248 if front else .203) if big else (.211 if front else .112))
-            d=(.31 if front else -.30) if big else (.081 if front else .075)
-            Y=(.136 if big else (.249 if front else .091))
+            x=s*((.248 if front else .203) if big else (.162 if front else .115))
+            d=(.31 if front else -.30) if big else (.137 if front else -.053)
+            Y=(.136 if big else (.133 if front else .091))
             if big:
                 lock(b,shade,[(x,1.04 if front else .8,d*.65,.10),(x,.81 if front else .65,d,.165),(x,.51,-.14 if front else -.40,.096),(x,.19,d,.096)],12)
                 ball(b,navy,(x,.282,d*.62),(.126,.069,.132))
                 ball(b,gold,(x,.255,d*.69),(.126,.034,.134))
-            else:ball(b,shade,(x,.331 if front else .163,.01),(.092,.117,.094))
+            else:ball(b,shade,(x,.254 if front else .163,.01),(.094,.133,.094))
             scale=1.47 if big else 1.
             ball(b,shade,(x,Y,d),(.106*scale,.094*scale,.105*scale))
+            if not big:ball(b,ivory,(x,Y-.018,d+.039),(.104,.078,.088),16,9,ink=.45)
             for j in (-1,0,1):
                 X=x+j*.057*scale
                 ball(b,ivory,(X,Y-.017,d+.055*scale),(.045*scale,.058*scale,.061*scale),9,6,ink=.48)
-                if big or front:lock(b,'fff7dc',[(X,Y-.019,d+.092*scale,.022*scale),(X,Y-.064*scale,d+.149*scale,0)],7,ink=.45)
+                if big:lock(b,'fff7dc',[(X,Y-.019,d+.092*scale,.022*scale),(X,Y-.064*scale,d+.149*scale,0)],7,ink=.45)
         if big:
             for j in range(4):
                 lock(0,frost if j%2 else navy,[(s*.168,1.049-j*.09,-.03,.123),(s*.32,1.15-j*.109,-.256,.096),(s*(.54-j*.051),1.40-j*.164,-.49,0)])
-    ball(0,red,(0,y-.263*sc,z),(.272*sc,.077*sc,.236*sc),18)
+    ball(0,red,(0,y-.283*sc,z),(.264*sc,.059*sc,.234*sc),18)
     ball(0,'922143',(0,y-.30*sc,z),(.239*sc,.059*sc,.207*sc))
-    ball(0,gold,(0,y-.31*sc,z+.224*sc),(.051,.05,.032))
-    for j in (-1,1):lock(7,red,[(0,y-.25,-.12,.06),(.19*j,y-.24,-.34,.067),(.33*j,y-.20,-.62,.041),(.408*j,y-.24,-.71,0)],flat=.38)
+    ball(0,gold,(0,y-.34*sc,z+.235*sc),(.051,.05,.032))
+    for j in (-1,1):
+        lock(7,red,[(0,y-.25,-.12,.052),(.11*j,y-.278,-.29,.058),(.17*j,y-.268,-.47,.043),(.256*j,y-.285,-.56,0)],flat=.38)
     Y=.75 if big else .26
-    lock(6,navy,[(0,Y,-.13,.044),(.05,Y-.084,-.41,.052),(.28,Y+.02,-.509,.045),(.365,Y+.21,-.441,.034)])
+    lock(6,shade,[(0,Y,-.13,.049),(.017,Y-.066,-.302,.056),(.08,Y-.071,-.41,.052),(.203,Y-.045,-.49,.05),(.29,Y+.02,-.509,.045),(.365,Y+.21,-.441,.034)])
+    lock(6,navy,[(.08,Y-.071,-.41,.053),(.15,Y-.055,-.453,.056),(.184,Y-.05,-.48,.054)],ink=.2)
+    if not big:
+        for j in range(2):
+            for s in [-1,1]:
+                lock(0,navy,[(0,.385-.075*j,-.261,.012),(s*.079,.403-.075*j,-.245,.022),(s*.17,.356-.076*j,-.177,0)],ink=.18)
     lock(6,gold,[(.34,Y+.13,-.45,.02),(.48,Y+.31,-.42,.085),(.38,Y+.3,-.424,.056),(.53,Y+.549,-.38,0)],flat=.6)
     for j in range(2):
         s=2*j-1
         for l in range(2):
-            Y=(.786-l*.126) if big else (.329-l*.048)
-            X=.248 if big else .206
-            ball(2+j,navy,(X*s,Y,.24 if big else .036),(.155,.045,.138) if big else (.094,.017,.094),12,6,ink=.18)
+            Y=(.786-l*.126) if big else (.312-l*.064)
+            X=.248 if big else .163
+            ball(2+j,navy,(X*s,Y,.24 if big else .024),(.155,.045,.138) if big else (.094,.017,.094),12,6,ink=.18)
     finish('pal%d'%stage,stage*1.4-2)
 def guardian(stage):
     last=stage==4

@@ -1,6 +1,14 @@
 # 개발 현황
 
-## 지금 상태 (2026-12-26, v2.0)
+## 지금 상태 (2026-12-26, v2.1)
+
+- 출발점은 main 069810f. 다음 담당자는 git fetch origin 후 HEAD와 origin/main 및 미반영 변경을 확인한다. 캐릭터 제작 방법과 16방향 검토표는 README 참조.
+- 솔이와 찌릿은 game/cels.gd 및 cels.gdshader에서 표정별 그림을 머리에 정렬한다. tools/acting.cjs 원본과 *_acting.png 두 파일은 함께 유지한다. 팔이나 목도리와 겹칠 때 anchor와 ray 방향 오프셋을 조정한다. 급한 위아래 시점, 잔상, 상위 진화체는 기존 입체 모델을 쓴다. tools/thunder.py에서 몸과 발을 수정한 뒤 Blender 4.5.9로 thunder.bin 재생성.
+- game/main.gd의 acting_period, game/hero.gd의 goggles와 시선, game/fight.gd의 companion_goal, game/hud.gd의 device가 평상시 연출 진입점이다. 동작 박자만 조절하고 저장 형식, DB, 점수 규칙은 유지했다.
+- 테스트 중 중속에서 앞서기 후 뒤돌아보기가 누락돼 가속 구간을 수정했다. Godot 4.5.1 thunder, ride, play 최종 통과. 두 그림의 16방향과 높은 시점 전환, 속도별 박자, 앞질러 보기와 보드 타기, 교감, 진화, 3분 주행과 테스트 저장 복원 확인. Chrome 1024×640 키보드 및 390×844 터치 에뮬레이션에서 콘솔 오류 0건. Tomcat c88fdab5cdff7360 서비스 파일 9개 일치, LAN HTTP 200.
+- 미검증 및 다음 작업. 실제 Android/iPhone 연속 플레이, 급경사·밀착 시 표정과 목도리 경계, 모든 시간대의 색과 전체 리플레이 시각 검수. 별도 검사 프로젝트에는 tools/lan.cjs와 tools/icon.png를 같이 복사한다.
+
+## 이전 상태 (2026-12-26, v2.0)
 
 - 인수인계 기준 main v1.1 ae7545c에서 작업. 다음 담당자는 git fetch origin 후 HEAD와 origin/main 및 로컬 변경을 먼저 확인한다. 아래 v1.1의 상위 진화체 얼굴 관련 미완료 사항은 해결했다.
 - design/ 설정화와 16방향 시트 참조. Blender tools/thunder.py → game/art/thunder.bin → shapes.gd와 beast.gd로 네 단계 입체 모델을 처리한다. 기존 솔이 몸 리그와 shapes.bin 유지. 16방향 시점 보정은 Godot에서 상대 키 세 개를 혼합한다. 재질 분기는 ink_pass.gdshaderinc 참조.

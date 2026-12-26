@@ -159,6 +159,9 @@ func turntable(id):
 			var bone=bn[4*i]
 			var head=bone in [2,15] if sol else bone in ([1,8,9,10] if id<3 else [1,10,11,12])
 			var center=bone in [0,1,16] if sol else bone==0
+			if head and id<=1 and layer==0:
+				uv2[i].y=-128.
+				hull[i].b=1.
 			if not head and not center: continue
 			var d=Vector3.ZERO
 			var w=clampf(coord.y/width,-1.,1.)

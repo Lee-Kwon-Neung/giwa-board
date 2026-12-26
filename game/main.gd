@@ -4,7 +4,7 @@ const Town=preload("res://town.gd")
 const Rider=preload("res://rider.gd")
 const Hero=preload("res://hero.gd")
 const Kit=preload("res://kit.gd")
-const VERSION="v2.0"
+const VERSION="v2.1"
 var town
 var rider
 var hero
@@ -29,6 +29,7 @@ var fx_mesh
 var trail=[]
 var trail_mesh=MeshInstance3D.new()
 var shade
+var paw_shadow
 var combo=[]
 var base=0
 var rest=0.
@@ -89,8 +90,8 @@ func _ready():
 	e.environment.fog_enabled=true
 	e.environment.fog_mode=Environment.FOG_MODE_DEPTH
 	e.environment.fog_light_color=Color("9a6ad8")
-	e.environment.fog_depth_begin=60.
-	e.environment.fog_depth_end=330.
+	e.environment.fog_depth_begin=17.
+	e.environment.fog_depth_end=215.
 	e.environment.fog_density=.62
 	add_child(e)
 	sun.rotation_degrees=Vector3(-48,-38,0)
@@ -177,6 +178,16 @@ func _ready():
 	rider.pos=Vector3(-3,0,36)
 
 func reset():
+	if fight:
+		fight.prev_speed=0.
+		fight.brake=0.
+		fight.outing=0.
+		fight.run_ahead=0.
+		fight.perch=0.
+		fight.worry=0.
+		fight.look_back=false
+	lane=0.
+	survey=0.
 	rider.pos=Vector3(2.5,0,31)
 	rider.v=Vector3.ZERO
 	rider.state="air"
@@ -274,19 +285,16 @@ func make_fx():
 	add_child(trail_mesh)
 	# 발밑 그림자: 공중에서 어디에 내릴지 보여 준다.
 	shade=MeshInstance3D.new()
-	var d=CylinderMesh.new()
-	d.top_radius=.5
-	d.bottom_radius=.5
-	d.height=.01
-	d.radial_segments=18
+	var d=PlaneMesh.new()
+	d.size=Vector2(1.,1.)
 	shade.mesh=d
-	var h=StandardMaterial3D.new()
-	h.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	h.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	h.albedo_color=Color(.12,.06,.2,.42)
+	var h=ShaderMaterial.new()
+	h.shader=preload("res://contact.gdshader")
 	shade.material_override=h
 	shade.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(shade)
+	paw_shadow=shade.duplicate()
+	add_child(paw_shadow)
 
 # 손그림 효과 [자리, 빠르기, 나이, 수명, 크기, 색, 줄(0 연기 1 터짐 2 조각 3 먹물), 칸, 돌기]
 func fling(o,v,life,size,col,row,at=0,turn=0.):
@@ -605,6 +613,9 @@ func step(real):
 	trains(delta)
 	watch(real,delta)
 	fight.pals[fight.stage].direct(cam_at,fight.stage)
+	var wash=Vector3(1.,.997,.978)*when.x+Vector3(1.,.913,.86)*when.y+Vector3(.86,.91,1.)*when.z
+	for actor in [hero.doll,fight.pals[fight.stage]]:
+		if actor.drawing: actor.drawing.mat.set_shader_parameter("light_tint",wash)
 	tally(real)
 	draw_fx(delta)
 	neon(delta)
@@ -705,7 +716,10 @@ func hours(dt):
 	air.ambient_light_energy=.74*when.x+.80*when.y+.82*when.z
 	sun.light_color=mix3.call("fff0cc","ffbe84","d8e0ff")
 	sun.light_energy=(.50*when.x+.54*when.y+.42*when.z)*(1. if fine else 2.6)
-	var far_=mix3.call("cfe6ea","f0a47e","5a56a0")
+	var morning=smoothstep(.92,1.,p)+1.-smoothstep(.0,.14,p)
+	var late=smoothstep(.20,.41,p)*(1.-smoothstep(.44,.61,p))
+	var evening=smoothstep(.45,.57,p)*(1.-smoothstep(.57,.72,p))
+	var far_=mix3.call("cfe6ea","f0a47e","5a56a0").lerp(Color("eeecdd"),.64*morning).lerp(Color("a486c0"),evening*.66).lerp(Color("94a8c0"),rainy*.55)
 	air.fog_light_color=far_
 	air.background_color=far_
 	var lamp=clampf(when.y*.75+when.z,0.,1.)
@@ -714,8 +728,8 @@ func hours(dt):
 	var C=Kit.CEL
 	Kit.INK.set_shader_parameter("far_tone",Vector3(far_.r,far_.g,far_.b)*.82)
 	C.set_shader_parameter("lamp",lamp)
-	C.set_shader_parameter("sky_lo",mix3.call("e4f2ee","f6b48a","9a70b0"))
-	C.set_shader_parameter("sky_hi",mix3.call("6aaee0","8a6aa8","232c66"))
+	C.set_shader_parameter("sky_lo",mix3.call("e4f2ee","f6b48a","9a70b0").lerp(Color("fff5d9"),morning).lerp(Color("c699cd"),evening).lerp(Color("bccad7"),rainy*.72))
+	C.set_shader_parameter("sky_hi",mix3.call("68b7e9","9085bb","202958").lerp(Color("b6dbef"),morning).lerp(Color("ed9b87"),late*.45).lerp(Color("768aab"),rainy*.7))
 	C.set_shader_parameter("dim",dim)
 	town.leaf_mat.set_shader_parameter("day",(1.-lamp)*(1.-rainy))
 	town.puddles.material_override.set_shader_parameter("lamp",lamp)
@@ -785,6 +799,11 @@ func touch_things(delta):
 		var s=1.+sin(t*5.+i)*.07
 		mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,atan2(d.x,d.z)).scaled(Vector3(s,2.-s,s)),o+Vector3(0,sin(t*2.3+i)*.12,0)))
 
+func acting_period():
+	if rider.state!="ground" or rider.spin>0. or fight.swing>0. or fight.fin>0. or fight.fun!="" or rider.bail>0.: return 1./24.
+	var speed=rider.v.length()
+	return 1./(12. if speed<.45 else (16. if speed<6. else 24.))
+
 func place(delta):
 	var f=rider.ahead
 	var b=Basis(f.cross(rider.up).normalized(),rider.up,-f).orthonormalized()
@@ -800,14 +819,15 @@ func place(delta):
 	if hero.mount>.001:
 		hero.position+=Vector3.UP*hero.mount*(.48+.046*sin(fight.t*11.))
 	hero.board.visible=hero.mount<.35
-	# 초당 24장으로 그린다. 자리는 부드럽게 이어진다.
+	# Change the drawing cadence, never the physics or follow camera.
+	var period=acting_period()
 	beat+=delta
 	pose_delta+=delta
-	if beat>=1./24.:
+	if beat>=period:
 		hero.view_at=cam_at
 		hero.pose(pose_delta,rider)
 		pose_delta=0.
-		beat=fmod(beat,1./24.)
+		beat=fmod(beat,period)
 		if hero.drag_:
 			hero.drag_=false
 			if mode=="play": audio.hit("drag",-12.)
@@ -836,19 +856,27 @@ func place(delta):
 	for g in ghosts:
 		g.age+=delta
 		g.o.visible=g.age<.16 and mode=="play"
-		if g.o.visible: g.fade.set_shader_parameter("opacity",.24*(1.-g.age/.16))
+		if g.o.visible: g.fade.set_shader_parameter("opacity",.125*(1.-g.age/.16))
 	if ghost_t<=0. and mode=="play" and (rider.boost>0. or rider.v.length()>23.):
 		ghost_t=.075
 		ghost_n=(ghost_n+1)%ghosts.size()
 		hero.stamp(ghosts[ghost_n])
 	# 착지할 자리
-	shade.visible=rider.state!="ground" or not fine
+	var buddy=fight.pals[fight.stage]
+	paw_shadow.visible=false
+	if buddy.visible and fight.stage==1 and fight.nap<=0. and fight.ride_<=0. and fight.perch<=0.:
+		var paw=rider.ray(buddy.position+Vector3.UP*.55,buddy.position-Vector3.UP*1.2)
+		if paw!=null and paw.normal.y>.5:
+			paw_shadow.visible=true
+			var size_=clampf(.99-buddy.position.distance_to(paw.position)*.42,.48,.97)
+			paw_shadow.transform=Transform3D(Basis(Quaternion(Vector3.UP,paw.normal)).scaled(Vector3.ONE*size_),paw.position+paw.normal*.018)
+	shade.visible=true
 	if shade.visible:
 		var h=rider.ray(rider.pos+Vector3(0,.2,0),rider.pos-Vector3(0,40,0))
 		if h==null: shade.visible=false
 		else:
 			var q=Quaternion(Vector3.UP,h.normal)
-			shade.transform=Transform3D(Basis(q).scaled(Vector3.ONE*clampf(1.5-rider.pos.distance_to(h.position)*.05,.5,1.4)),h.position+h.normal*.03)
+			shade.transform=Transform3D(Basis(q).scaled(Vector3.ONE*clampf(1.23-rider.pos.distance_to(h.position)*.05,.5,1.22)),h.position+h.normal*.03)
 	if mode=="play":
 		var sp=rider.v.length()
 		if (sp>9.5 or rider.state=="rail") and t>.5: trail.push_front([rider.pos+rider.up*.1,b.x,0.])
@@ -891,7 +919,14 @@ func watch(real,delta):
 		var back=clampf(1.35-absf(d)/PI*1.5,.12,1.)
 		yaw+=d*(1.-exp(-delta*2.6*back))
 		pitch=lerpf(pitch,clampf(.236-v.y*.011,.10,.5),1.-exp(-delta*1.8))
-	dist=lerpf(dist,3.28+minf(sp,23.)*.022+float(rider.state!="ground")*.46+(1.25 if fight.stage>=3 else .19*float(fight.stage==2))+1.05*drama,1.-exp(-delta*3.))
+	survey-=real
+	if survey<=0.:
+		survey=.24
+		var across=Vector3(cos(yaw),0,-sin(yaw))*4.6
+		var center=rider.pos+Vector3.UP*1.23
+		var walls=float(rider.ray(center,center+across)!=null)+float(rider.ray(center,center-across)!=null)
+		lane=lerpf(lane,walls*.5 if free_look<=0. else 0.,.45)
+	dist=lerpf(dist,3.24-.34*lane+minf(sp,23.)*.018+float(rider.state!="ground")*.46+(1.25 if fight.stage>=3 else .19*float(fight.stage==2))+1.05*drama,1.-exp(-delta*3.))
 	# 크게 뛰면 카메라가 땅으로 내려가 올려다보고, 떨어질 때는 위로 올라간다.
 	var big=float(rider.state=="air" and rider.airtime>.28 and rider.pos.y-ground_y>2.6 and not rider.sky and free_look<=0.)
 	drama=lerpf(drama,big,1.-exp(-delta*(4.5 if big>drama else 6.)))
@@ -904,7 +939,7 @@ func watch(real,delta):
 		var lateral=clampf((fight.pal_at-rider.pos).dot(right),-1.4,1.4)
 		cam_target+=right*(lateral*.32-(cam_target-rider.pos).dot(right))*(1.-exp(-real*16.))
 	var hit_zoom=smoothstep(.0,.19,fight.accent)*float(free_look<=0. and fight.fin<=0.)
-	var pit=pitch-tilt-.05*hit_zoom
+	var pit=pitch-tilt-.028*hit_zoom-.045*hero.glance-.034*lane
 	var chase=smoothstep(1.,9.,sp)*float(free_look<=0.)
 	var dirv=Vector3(sin(yaw)*cos(pit),sin(pit),cos(yaw)*cos(pit))
 	focus_pair=lerpf(focus_pair,float(fight.fun!="" and free_look<=0. and fight.fin<=0.),1.-exp(-real*5.))
@@ -912,8 +947,8 @@ func watch(real,delta):
 		var pair_center=rider.pos.lerp(fight.pal_at,.45)+Vector3.UP*(.91+.14*(fight.stage-1))
 		cam_target=cam_target.lerp(pair_center,focus_pair*.42)
 		dirv=dirv.rotated(Vector3.UP,focus_pair*.63)
-	dirv=dirv.rotated(Vector3.UP,.11*chase*(1.-focus_pair))
-	var far_=dist-.33*hit_zoom-.56*focus_pair+.22*float(portrait)+.23*hero.glance
+	dirv=dirv.rotated(Vector3.UP,(.17-.07*lane)*chase*(1.-focus_pair))
+	var far_=dist-.33*hit_zoom-.56*focus_pair+.22*float(portrait)+.04*hero.glance
 	var h=rider.ray(cam_target,cam_target+dirv*(dist+.3))
 	if h!=null: far_=maxf(1.4,cam_target.distance_to(h.position)-.35)
 	near_=far_ if far_<near_ else lerpf(near_,far_,1.-exp(-delta*4.))
@@ -942,12 +977,14 @@ func watch(real,delta):
 	cam.fov=clampf(cam.fov+kick*real*46.,30.,112.)
 	if shake>0.:
 		var c=Time.get_ticks_msec()*.001
-		cam.h_offset=sin(c*71.)*shake*.13
-		cam.v_offset=sin(c*83.)*shake*.16
+		cam.h_offset=sin(c*71.)*shake*.071
+		cam.v_offset=sin(c*83.)*shake*.084
 	cam_at=from
 	dome.position=from
 var cam_target=Vector3(0,1,30)
 var focus_pair=0.
+var lane=0.
+var survey=0.
 var near_=5.
 
 func tally(delta):
