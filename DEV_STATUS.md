@@ -7,7 +7,7 @@
 - 저장소에서 뺀 파일: game/shapes.gd, signal.gd, art/shapes.bin, tools/shapes.py, creatures.py. 소유자 PC 폴더에는 남아 있을 수 있다. v2.1 때 뺀 파일(cels.gd, cels.gdshader, art의 sol_acting, jjirrit_acting, thunder.bin, hero.png, faces.png, tools의 acting.cjs, thunder.py, giwa_ink.py, studio.ps1, faces.py, tests/turntable.gd, design/model*.png)도 마찬가지다. PC 폴더에서 그대로 내보내면 이 파일들까지 웹에 섞이거나 오류가 날 수 있으니, GitHub main을 새로 받아 작업하는 것이 안전하다.
 - PC 폴더에는 tools/cast/make.py가 없다(원격 쓰기 도구가 막는 이름). GitHub main에는 있다. 게임 실행에는 필요 없다.
 - 테스트: Godot 4.8에서 ride, play, thunder, blow 통과. Chrome 390×844 터치와 960×600 키보드 흉내로 타이틀과 달리기 확인. 노을(비)과 밤(눈)에서 솔이, 파트너, 몬스터 색 확인. 그래픽 카드 없는 시험 환경의 휴대폰 화면 속도는 초당 8.0~8.5장(v2.2는 6.8~7.5장).
-- 미완료: 실제 휴대폰과 PC에서의 속도와 소리, 힘센 갈래(kin 2)의 필살기 장면, 타격음을 실제 스피커로 듣기.
+- 미완료: Tomcat에 파일은 넣었으나 PC 브라우저에서 주소가 열리지 않아 실제 화면 확인을 못 함(Tomcat이 꺼져 있었을 수 있음). 실제 휴대폰과 PC에서의 속도와 소리, 힘센 갈래(kin 2)의 필살기 장면, 타격음을 실제 스피커로 듣기.
 
 ## 이전 상태 (2026-12-26, v2.2)
 
