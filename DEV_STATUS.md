@@ -4,6 +4,7 @@
 
 - 솔이와 파트너 네 단계의 몸, 얼굴, 색칠을 모두 새로 만들었다. 만드는 법과 파일은 README의 "솔이와 파트너"에 있다. v2.1의 머리 그림(cels, *_acting.png)과 thunder.bin은 더 쓰지 않아 저장소에서 뺐다. 필요하면 49bd054에 있다.
 - 저장소에서 뺐지만 소유자 PC의 GiwaBoard 폴더에는 남아 있을 수 있는 파일: game/cels.gd, cels.gdshader, art의 sol_acting, jjirrit_acting, thunder.bin, hero.png, faces.png, tools의 acting.cjs, thunder.py, giwa_ink.py, studio.ps1, faces.py, tests/turntable.gd, design/model*.png. git status에 보이면 이 목록과 맞는지 확인하고 정리한다.
+- PC 폴더에는 tools/cast/make.py가 없다(원격 쓰기 도구가 막는 이름). GitHub main에는 있으므로 받아서 맞춘다. 게임 실행에는 필요 없다.
 - 움직임: 보드 타는 팔 자세, 주먹, 네 발 달리기(1단계도 걷는다), 팔꿈치와 무릎, 번개깨비 등에 앞을 보고 앉기.
 - 테스트: Godot 4.5.1에서 ride, play, thunder 통과. Chrome 390×844 터치와 960×600 키보드 흉내로 타이틀과 달리기 확인. 그래픽 카드 없는 시험 환경의 휴대폰 화면 속도는 초당 6.8~7.5장(v2.1은 5.0~6.3장).
 - 미완료: 실제 휴대폰과 PC에서의 속도와 소리, 밤과 노을과 비에서 새 몸의 색 전체 점검, 힘센 갈래(kin 2)의 색과 큰 주먹 확인.
