@@ -6,6 +6,7 @@ const BRUSH=preload("res://fonts/EastSeaDokdo.ttf")
 const INK=Color("1d1222")
 const PAPER=Color("fff3d6")
 const RED=Color("ff4a7a")
+const OATH=preload("res://art/oath.png")
 const CUT=preload("res://art/cut.png")
 const CYAN=Color("7ff4ff")
 const GOLD=Color("ffe14a")
@@ -249,11 +250,30 @@ func card_draw(p,r_,i):
 	draw_circle(p,r_*.74,Color("fffaf0"))
 	Art.icon(self,p,r_*.56,game.story.CARDS[i][3],Color(game.story.CARDS[i][2]).darkened(.22))
 
+# Keep the eyes together on narrow phones by cropping vertically.
+func oath_frame(area,k):
+	var source=OATH.get_size()
+	var zoom=1.+.094*k
+	var visible_=source/zoom
+	if visible_.aspect()>area.size.aspect(): visible_.x=visible_.y*area.size.aspect()
+	else: visible_.y=visible_.x/area.size.aspect()
+	var offset=(source-visible_)*Vector2(.5,.46+.14*k)
+	draw_texture_rect_region(OATH,area,Rect2(offset,visible_))
+	for i in 2:
+		var y=area.position.y if i==0 else area.end.y
+		draw_line(Vector2(0,y),Vector2(size.x,y),GOLD,3.*u)
+
 func film_():
 	# 연출 화면: 위아래 띠, 자막, 이름판
 	var C=game.cinema
 	var tall=size.y>size.x
-	if C.kind in ["evo"]: pass
+	if C.no<C.list.size() and C.list[C.no][1]=="oath":
+		draw_rect(Rect2(Vector2.ZERO,size),INK)
+		var q=clampf(C.at/.72,0.,1.)
+		var height=minf(size.y*.8,size.x*.69)
+		oath_frame(Rect2(0,(size.y-height)*.5,size.x,height),q)
+		if C.white>0.: draw_rect(Rect2(Vector2.ZERO,size),Color(1,1,1,C.white))
+		return
 	var h=size.y*(.10 if not tall else .13)
 	draw_rect(Rect2(0,0,size.x,h),INK)
 	draw_rect(Rect2(0,size.y-h,size.x,h+1),INK)
@@ -361,6 +381,10 @@ func cutin():
 	var open_=smoothstep(0.,.14,k)*(1.-smoothstep(.84,1.,k))
 	var small=F.cut_who>0
 	var h=minf(size.x*.25,size.y*(.18 if small else .30))*open_
+	if F.fin>0. and not small and open_>.01:
+		var height=minf(size.x*.48,size.y*.52)*maxf(.02,open_)
+		oath_frame(Rect2(0,size.y*.4-height*.5,size.x,height),k)
+		return
 	var y=size.y*(.22 if small else (.36 if size.y>size.x else .40))
 	var sl=h*.22
 	var slide=(1.-pow(minf(1.,k*4.),.5))*size.x*(.6 if F.cut_who==0 else -.6)-(k-.5)*30.*u

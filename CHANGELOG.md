@@ -89,3 +89,10 @@
 - game/fight.gd: play_with()와 playing()(같이 놀기), copy()(묘기 따라 하기), backstage()(필살기 배경). story.gd: bond(친한 정도, 저장됨), CHAT(주고받는 말).
 - game/base.gd 추가: 비밀기지. game/leaf.gdshader 추가: 잎 그림자. cel.gdshader: worn(낡은 자국), back_to와 back_c(등 뒤 빛).
 - tools/sound.py board(): snap, tadak, catch, drag.
+
+
+## v1.1 · 같은 번개를 두른 둘 (2026-12-26)
+
+- tools/thunder.py, giwa_ink.py, studio.ps1과 game/art/thunder.bin을 추가했다. 기존 뼈 좌표를 유지하며 솔이의 머리와 의상 장식, 파트너 1·2단계 몸 전체와 3·4단계 장비를 Blender에서 제작한다.
+- game/shapes.gd, beast.gd, doll.gd, cel.gdshader에서 표정 키, 시선, 색 번짐과 밝은 부분의 노출을 다듬었다. hero.gd, fight.gd, main.gd에 발 접지, 교감, 지상 질주 탑승과 카메라 보정을 더했다. 놀이 시작과 감속 처리, 첫 화면의 이펙트와 세로 구도도 수정했다.
+- game/art/oath.png는 이 게임의 솔이와 찌릿을 그린 전용 생성 원화다. cinema.gd와 hud.gd에서 진화와 필살기에 연결했다. tests/thunder.gd에 얼굴·교감·진화·탑승 및 필살기 복귀 검사를 추가했다. README, PATCH_NOTES, DEV_STATUS를 갱신했다.

@@ -76,7 +76,7 @@ func dress(l,own=true,low=true):
 	var skin=l.get("skin","ffc79c")
 	var face=int(l.get("face",4))
 	k.add("head"+z,skin,18 if l.has("lively") else 17,1.,face)
-	k.add("hair_"+("under" if l.has("cap") or l.has("helmet") else l.get("style","short"))+z,l.get("hair","3a3048"),10)
+	if not hero_: k.add("hair_"+("under" if l.has("cap") or l.has("helmet") else l.get("style","short"))+z,l.get("hair","3a3048"),10)
 	k.add("hand"+z,skin,0,.8)
 	if l.has("glove"): k.add("glove"+z,l.glove,0,.6)
 	var top=l.get("top","5fb8f0")
@@ -102,7 +102,8 @@ func dress(l,own=true,low=true):
 	var pants=l.get("bottom","4a5688")
 	var kind=l.get("legs","slacks")
 	if l.get("wear","")=="hero":
-		k.add("streak",l.streak,10,.8)
+		k.studio("sol")
+		k.cheeks()
 		return finish(k,own)
 	if kind in ["shorts","skirt"]:
 		k.add("legs"+z,skin,0,.8)
@@ -145,7 +146,7 @@ func finish(k,own):
 	add_child(sk)
 	if hero_:
 		var v=Vector3.ONE
-		big={HEAD:v*1.17,SWING:v*1.17,HL:v*1.24,HR:v*1.24,OL:Vector3(1.16,1.10,1.14),OR:Vector3(1.16,1.10,1.14),TL:Vector3(.92,1,.92),TR:Vector3(.92,1,.92),SL:Vector3(.92,1,.92),SR:Vector3(.92,1,.92),HIP:Vector3(.93,1,.90),CHEST:Vector3(.96,1,.95)}
+		big={HEAD:v*1.09,SWING:v*1.09,HL:v*1.24,HR:v*1.24,OL:Vector3(1.16,1.10,1.14),OR:Vector3(1.16,1.10,1.14),TL:Vector3(.92,1,.92),TR:Vector3(.92,1,.92),SL:Vector3(.92,1,.92),SR:Vector3(.92,1,.92),HIP:Vector3(.93,1,.90),CHEST:Vector3(.96,1,.95)}
 	apply(PackedVector3Array(B))
 	return self
 var hero_=false
@@ -220,6 +221,10 @@ func face(cam,cell,mouth,gaze,iris=0.):
 	shade("view",view)
 	shade("slip",Vector2((sin(yaw)-sin(A))*.50,(sin(pit)-sin(P))*.46))
 	shade("cell",float(cell))
+	if hero_ and body.get_blend_shape_count()==3:
+		body.set_blend_shape_value(0,float(cell in [1,3]))
+		body.set_blend_shape_value(1,float(mouth in [2,3,5,9]))
+		body.set_blend_shape_value(2,float(cell in [2,5,8]))
 	shade("mouth",float(mouth))
 	shade("gaze",gaze)
 	shade("iris",iris)

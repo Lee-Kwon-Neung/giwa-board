@@ -4,7 +4,7 @@ const Town=preload("res://town.gd")
 const Rider=preload("res://rider.gd")
 const Hero=preload("res://hero.gd")
 const Kit=preload("res://kit.gd")
-const VERSION="v1.0"
+const VERSION="v1.1"
 var town
 var rider
 var hero
@@ -313,6 +313,7 @@ func near_miss():
 func shout(s,col="ffe08a",big=1.): words.append([s,0.,col,big,randf_range(-.12,.12)])
 
 func on_did(what,data):
+	if mode=="title": return
 	audio.hear(what,data)
 	match what:
 		"trick":
@@ -768,12 +769,18 @@ func place(delta):
 	var b=Basis(f.cross(rider.up).normalized(),rider.up,-f).orthonormalized()
 	hero.transform=Transform3D(b,rider.pos)
 	hero.front=mode=="title"
+	hero.mount=fight.saddle
+	if hero.mount>.001:
+		hero.position+=Vector3.UP*hero.mount*(.48+.046*sin(fight.t*11.))
+	hero.board.visible=hero.mount<.35
 	# 초당 24장으로 그린다. 자리는 부드럽게 이어진다.
 	beat+=delta
-	if beat>=1./24. or mode=="title" and beat>=1./12.:
+	pose_delta+=delta
+	if beat>=1./24.:
 		hero.view_at=cam_at
-		hero.pose(beat,rider)
-		beat=0.
+		hero.pose(pose_delta,rider)
+		pose_delta=0.
+		beat=fmod(beat,1./24.)
 		if hero.drag_:
 			hero.drag_=false
 			if mode=="play": audio.hit("drag",-12.)
@@ -836,14 +843,14 @@ func watch(real,delta):
 	shake=move_toward(shake,0.,real*2.4)
 	free_look-=delta
 	if mode=="title":
-		var a=sin(t*.3)*.25-PI*.5+.75
+		var a=sin(t*.44)*.085-PI*.5+.88
 		var o=rider.pos+Vector3(0,.95,0)
 		cam.fov=42.
 		# 가로 화면에서는 오른쪽으로 비켜 제목 자리를 낸다.
 		var wide=hud.size.x>hud.size.y
-		var from=o+Vector3(sin(a),.04,cos(a))*(3.1 if wide else 4.7)
+		var from=o+Vector3(sin(a),.12,cos(a))*(3.15 if wide else 5.25)
 		var s=Vector3(cos(a),0,-sin(a))
-		cam.look_at_from_position(from,o-s*(.95 if wide else 0.)+Vector3(0,0. if wide else .25,0))
+		cam.look_at_from_position(from,o-s*(.95 if wide else .293)+Vector3(0,0. if wide else -.128,0))
 		cam_at=from
 		dome.position=from
 		return
@@ -863,16 +870,18 @@ func watch(real,delta):
 	var tilt=drama*clampf(rider.v.y*.045,-.42,.40)
 	var o=rider.pos+Vector3(0,1.02,0)+(rider.n*1.1 if rider.on_wall() else Vector3.ZERO)
 	cam_target=cam_target.lerp(o,1.-exp(-delta*14.)) if cam_target.distance_to(o)<9. else o
-	var pit=pitch-tilt
+	var hit_zoom=smoothstep(.0,.19,fight.accent)*float(free_look<=0. and fight.fin<=0.)
+	var pit=pitch-tilt-.05*hit_zoom
+	cam_target.y+=fight.saddle*.012
 	var dirv=Vector3(sin(yaw)*cos(pit),sin(pit),cos(yaw)*cos(pit))
-	var far_=dist
+	var far_=dist-.36*hit_zoom
 	var h=rider.ray(cam_target,cam_target+dirv*(dist+.3))
 	if h!=null: far_=maxf(1.4,cam_target.distance_to(h.position)-.35)
 	near_=far_ if far_<near_ else lerpf(near_,far_,1.-exp(-delta*4.))
 	var from=cam_target+dirv*near_
 	cam.look_at_from_position(from,cam_target+Vector3(0,.15,0))
 	var port=hud.size.y>hud.size.x
-	cam.fov=lerpf(cam.fov,(74. if port else 62.)+clampf(sp-6.,0.,18.)*1.45+(9. if rider.boost>0. else 0.),1.-exp(-delta*5.))
+	cam.fov=lerpf(cam.fov,-4.*hit_zoom+(74. if port else 62.)+clampf(sp-6.,0.,18.)*1.45+(9. if rider.boost>0. else 0.),1.-exp(-delta*5.))
 	if fight.fin>0.:
 		# 필살기: 앞에서 당겨 잡고, 둘레를 돌다가, 한 방에 뒤로 물러난다.
 		var f=1.-fight.fin/fight.FIN
@@ -940,6 +949,7 @@ func draw_fx(delta):
 		mm.set_instance_custom_data(i,Color(f[6]*8+(mini(7,int(k*8.)) if f[6]!=2 else f[7]),f[8]+(f[2]*6. if f[6]==2 else 0.),0,0))
 
 # 가장 가까운 네온이 주인공과 파트너의 둘레에 비친다.
+var pose_delta=0.
 var beat=0.
 var film
 var ghosts=[]

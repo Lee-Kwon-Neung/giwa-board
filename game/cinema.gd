@@ -108,6 +108,11 @@ func open(shots,then=null):
 	keep={"clock":game.clock,"yaw":game.yaw,"fov":game.cam.fov,"note":game.note_t}
 	for q in ["pos","v","state","ahead","up","n","boost","spin","slide","lean","squash","line","airtime","where","pace","twice"]: keep["r_"+q]=R.get(q)
 	keep.stage=game.fight.stage
+	game.fight.bun.visible=false
+	game.fight.saddle=0.
+	game.hero.mount=0.
+	game.hero.board.visible=true
+	for i in range(1,5): game.fight.pals[i].held=false
 	keep.hidden=[]
 	for f in game.fight.foes:
 		if f.o.visible:
@@ -189,7 +194,7 @@ func skip():
 	if not on or T<.5: return
 	if kind=="story":
 		for i in range(no,list.size()):
-			if list[i][1]=="e_start" and i>no:
+			if list[i][1] in ["oath","e_start"] and i>no:
 				no=i
 				at=0.
 				T=0.
@@ -392,10 +397,17 @@ func evolve(n,was):
 		S.save()
 		shots+=call("story%d"%n)
 	kind="story" if new_ else "evo"
+	shots.append([.72,"oath",[]])
 	if new_: shots+=[[1.1,"e_start",[]],[1.3,"e_wrap",[]],[1.9,"e_parts",[]],[.7,"e_eyes",[]],[2.5 if n<4 else 3.2,"e_pose",[]]]
 	else: shots+=[[1.7,"e_parts",[]],[.7,"e_eyes",[]],[1.9,"e_pose",[]]]
 	open(shots,game.fight.landed_evo)
 	if not new_ and on: game.audio.score("evolve8",2.6)
+
+func oath(k,_dt):
+	if first: game.audio.hit("charge",-5.)
+	arena(.2+.7*k)
+	white=maxf(0.,(k-.89)*8.)
+	black=0.
 
 func colors():
 	var fast=game.story.kin!=2
@@ -449,7 +461,7 @@ func e_parts(k,_dt):
 		if again: hue()
 	arena(.2+.6*k)
 	var h=tall_(stage_n)
-	var a=lerpf(.9,-.5,k)
+	var a=lerpf([0.,0.,1.25,-1.36,2.25][stage_n],[0.,0.,-.46,.44,-.76][stage_n],smoothstep(0.,1.,k))
 	var y=h*lerpf(.20,.84,smoothstep(.05,.85,k))
 	look(O+Vector3(sin(a)*h*1.25,y+h*.08,cos(a)*h*1.25),O+Vector3(0,y,0),36.)
 	var o=pal_(stage_n,O,Vector3(0,0,1),1)
@@ -471,7 +483,7 @@ func e_eyes(k,_dt):
 	if first: game.audio.hit("beat",-2.)
 	arena(.85)
 	var h=game.fight.EYES[stage_n]
-	look(O+Vector3(.10*k,h+.02,.9+.25*float(stage_n==3)),O+Vector3(0,h,0),34.)
+	look(O+Vector3(.10*k,h+.02,(1.23 if stage_n==2 else .9+.25*float(stage_n==3))),O+Vector3(0,h,0),34.)
 	var o=pal_(stage_n,O,Vector3(0,0,1),1 if k<.52 else 2)
 	o.shade("tint",Color(.04,.03,.10,.72*(1.-smoothstep(.50,.56,k))))
 	if k>.52 and white<.5 and k<.60:
@@ -490,7 +502,25 @@ func e_pose(k,_dt):
 	var q=1.-pow(1.-minf(1.,k*3.),3.)
 	var o=pal_(stage_n,O+Vector3(0,.05*sin(T*3.),0),Vector3(.25,0,1),2 if k<.75 else 1,true,maxf(0.,1.-k*5.))
 	o.shade("flash",maxf(0.,.8-k*6.))
-	look(O+Vector3(-.55*h+.3*k,h*(.16+.05*k),h*(lerpf(.9,1.65,q)+.12*k)),O+Vector3(0,h*(.50+.03*k),0),42.)
+	var beat=sin(PI*smoothstep(.05,.48,k))
+	match stage_n:
+		2:
+			o.position.z+=.32*beat
+			o.rotation.x-=.22*beat
+			o.emote(0.,beat,.84)
+			for i in 2: o.put(i+2,Vector3.UP*.07*beat,Vector3(-.87*beat,0,(i*2.-1.)*.16))
+		3:
+			o.position.y+=h*.27*beat
+			o.rotation.y-=.53*beat
+			if k>=.47 and k-_dt/2.5<.47:
+				game.audio.hit("land",-4.)
+				white=.29
+				game.buzz(90)
+		4:
+			o.position.y+=.30*beat
+			o.rotation.y+=TAU*smoothstep(0.,.52,k)
+			for i in 2: o.put(7+i,Vector3.ZERO,Vector3(0,(i*2-1)*beat*.63,0))
+	look(O+Vector3(-.55*h+.3*k,h*(.16+.05*k),h*(lerpf(.97,1.90,q)+.12*k)),O+Vector3(0,h*(.50+.03*k),0),42.)
 	silk.mesh.clear_surfaces()
 	motes(O+Vector3(0,h*.5,0),46,h*2.6,-T*.6,["fff0a0","ffffff","7ff4ff"])
 

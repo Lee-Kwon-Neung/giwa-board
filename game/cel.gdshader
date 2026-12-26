@@ -110,6 +110,7 @@ void fragment(){
 			float b = floor(UV2.x-99.5); float i = b+cell; float ii = 16.0+floor(b/4.0); vec2 z = vec2(256.0/2048.0, 256.0/768.0);
 			vec4 t = texture(faces, (vec2(mod(i, 8.0), floor(i/8.0))+u)*z); vec2 g = u-gaze*vec2(0.030, 0.026); vec4 e = texture(faces, (vec2(mod(ii, 8.0), floor(ii/8.0))+clamp(g, 0.01, 0.99))*z);
 			float white = smoothstep(0.70, 0.80, min(t.r, min(t.g, t.b)))*step(0.5, t.a)*step(u.y, 0.66); c = mix(c, t.rgb, t.a); c = mix(c, e.rgb, e.a*white); glow = c*t.a*0.10*white; } crease = false;
+	} else if(k == 27){ c=mix(c,c*vec3(1.0,0.87,0.72),0.19); crease=false;
 	} else if(k == 24 || k == 25){ // 물든 동네 물건
 		float a = noise(u*5.0+3.0)*0.65+noise(u*13.0)*0.35; float m = step(a, stain*0.62); float e2 = step(a, stain*0.62+0.05)*step(0.01, stain); if(k == 25){ glow = c*0.75; } c = mix(c, vec3(1.0,0.30,0.66), e2); c = mix(c, vec3(0.27,0.16,0.52), m); glow = mix(glow, vec3(0.30,0.06,0.18), e2*(1.0-m)); glow *= 1.0-m; crease = false;
 	} else if(k == 19){ // 환한 가게 안
@@ -137,7 +138,20 @@ void fragment(){
 	if(inky > 0.5){ float g = dot(c, vec3(0.33)); float b = step(noise(wp.xz*0.9+vec2(wp.y*1.3, TIME*0.10)), 0.36); c = mix(mix(c, vec3(g), 0.82)*vec3(0.66,0.54,0.92), vec3(0.20,0.12,0.34), b*0.72); c = max(c, vec3(0.16,0.10,0.28)); glow *= 0.12; glow += vec3(0.45,0.10,0.35)*step(abs(noise(wp.xz*0.9+vec2(wp.y*1.3, TIME*0.10))-0.375), 0.012); }
 	if(hue != 0.0){ c = mix(c, vec3(c.b, c.g*0.60, c.r), smoothstep(0.06, 0.20, c.b-c.r)); } // 힘센 갈래: 푸른 털만 주황으로
 	c = mix(c, tint.rgb, tint.a);
-	ALBEDO = k == 9 ? vec3(0.0) : c*(1.0-dim)*(1.0-tint.a); glow = mix(glow, tint.rgb, tint.a); EMISSION = glow*(1.0-line)*(1.0-dim)+(c*0.7+0.3)*burst+vec3(flash); ROUGHNESS = 1.0; if(blank > 0.5){ ALBEDO = vec3(0.0); EMISSION = vec3(1.0); }
+	ALBEDO = k == 9 ? vec3(0.0) : c*(1.0-dim)*(1.0-tint.a); glow = mix(glow, tint.rgb, tint.a); EMISSION = glow*(1.0-line)*(1.0-dim)+(c*0.7+0.3)*burst+vec3(flash); ROUGHNESS = 1.0; if(actor>0.5 && k!=9){
+		// Stable cel exposure in both compatibility quality modes.
+		float key=dot(wn,normalize(vec3(-0.48,0.74,0.48)));
+		float face=float(k==17||k==18||k==27);
+		float fill=smoothstep(-0.32,-0.21,key+0.25*face);
+		vec3 value=mix(c*vec3(0.72,0.68,0.84),c,fill);
+		value=mix(value,c,face*.96);
+		value*=mix(vec3(1.0),vec3(.74,.79,.99),max(lamp*.74,shaded*.6));
+		float edge=smoothstep(.72,.78,1.-abs(dot(NORMAL,VIEW)))*smoothstep(.14,.34,wn.y);
+		value=mix(value,vec3(1.,.88,.62),edge*.32*(1.-face));
+		EMISSION=mix(value,tint.rgb,tint.a)*(1.-dim)+glow*.42+burst*.42+vec3(flash);
+		ALBEDO=vec3(0.);
+	}
+	if(blank > 0.5){ ALBEDO = vec3(0.0); EMISSION = vec3(1.0); }
 }
 void light(){ // 얼굴에는 머리카락 그림자가 얼룩지지 않게 한다
 	float a = actor > 0.5 ? 1.0-shaded : (abs(kind-17.5) < 0.8 ? max(ATTENUATION, 0.75) : ATTENUATION); float d = dot(NORMAL, LIGHT)+(abs(kind-17.5) < 0.8 ? 0.45 : 0.0); float s = smoothstep(0.02, 0.06, d)*smoothstep(0.40, 0.52, a); if(actor > 0.5 && abs(kind-17.5) < 0.8){ s = mix(0.42, 1.0, s)*smoothstep(0.10, 0.52, a); }

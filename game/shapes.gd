@@ -74,9 +74,82 @@ func add(name_,color=null,kind=-1,ink=1.,face=-1,front=Vector3.RIGHT):
 	elif kind==10 and name_ in ["hair_hero","streak"]: U.fill(Vector2(-1,0))
 	uv2.append_array(U)
 
+# Blender rest-space geometry. Both faces and their ink shells share the same keys.
+static var thunder={}
+static var data=PackedByteArray()
+var morph=[]
+func studio(id):
+	if thunder.is_empty():
+		var f=FileAccess.open("res://art/thunder.bin",FileAccess.READ)
+		var h=JSON.parse_string(f.get_buffer(f.get_32()).get_string_from_utf8())
+		thunder=h[1]
+		data=f.get_buffer(f.get_length()-f.get_position()).decompress(int(h[0]),FileAccess.COMPRESSION_DEFLATE)
+	var q=thunder[id]
+	var at=int(q[0])
+	var count=int(q[1])
+	var base=p.size()
+	p.append_array(data.slice(at,at+count*12).to_vector3_array())
+	at+=count*12
+	n.append_array(data.slice(at,at+count*12).to_vector3_array())
+	at+=count*12
+	bn.append_array(data.slice(at,at+count*16).to_int32_array())
+	at+=count*16
+	wt.append_array(data.slice(at,at+count*16).to_float32_array())
+	at+=count*16
+	var end=at+int(q[2])*4
+	var inds=data.slice(at,end).to_int32_array()
+	for i in inds.size(): inds[i]+=base
+	ix.append_array(inds)
+	at=end
+	for layer in 2:
+		var arr=data.slice(at,at+count*16).to_float32_array()
+		at+=count*16
+		for i in range(0,arr.size(),4):
+			var color=Color(arr[i],arr[i+1],arr[i+2],arr[i+3])
+			if layer==0: col.append(color)
+			else: hull.append(color)
+	uv.resize(p.size())
+	uv2.resize(p.size())
+	for i in int(q[3]):
+		var delta=data.slice(at,at+count*12).to_vector3_array()
+		at+=count*12
+		var key=[]
+		key.resize(Mesh.ARRAY_MAX)
+		key[Mesh.ARRAY_VERTEX]=delta
+		var normals=PackedVector3Array()
+		normals.resize(count)
+		key[Mesh.ARRAY_NORMAL]=normals
+		morph.append(key)
+
+func cheeks():
+	# 솔이의 볼, 턱과 눈썹 주변을 머리뼈 기준으로 변형한다.
+	for j in 3:
+		var offsets=PackedVector3Array()
+		offsets.resize(p.size())
+		for i in p.size():
+			if roundi(col[i].a*32.)!=18: continue
+			var q=p[i]-Vector3(0,1.17,0)
+			var side=smoothstep(.023,.105,absf(q.z))*smoothstep(.01,.095,q.x)
+			var jaw=(1.-smoothstep(.06,.13,q.y))*smoothstep(.0,.09,q.x)
+			match j:
+				0: offsets[i]=Vector3(.007,.012,signf(q.z)*.011)*side*(1.-smoothstep(.12,.18,q.y))
+				1: offsets[i]=Vector3(-.005,-.019,0)*jaw
+				2: offsets[i]=Vector3(.009,-.005,0)*side*smoothstep(.1,.17,q.y)
+		var key=[]
+		key.resize(Mesh.ARRAY_MAX)
+		key[Mesh.ARRAY_VERTEX]=offsets
+		var normals=PackedVector3Array()
+		normals.resize(p.size())
+		key[Mesh.ARRAY_NORMAL]=normals
+		morph.append(key)
+
 func mesh():
 	Kit.mats()
 	var out=ArrayMesh.new()
+	if morph.size():
+		out.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_RELATIVE
+		var names=["Blink","Call","Focus","TrackX","TrackY"]
+		for i in morph.size(): out.add_blend_shape(names[i])
 	for s in 2:
 		var a=[]
 		a.resize(Mesh.ARRAY_MAX)
@@ -89,7 +162,7 @@ func mesh():
 		a[Mesh.ARRAY_BONES]=bn
 		a[Mesh.ARRAY_WEIGHTS]=wt
 		a[Mesh.ARRAY_INDEX]=ix
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,morph)
 		out.surface_set_material(s,Kit.CEL if s==0 else INK)
 	return out
 

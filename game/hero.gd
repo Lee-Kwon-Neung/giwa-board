@@ -15,6 +15,9 @@ var turn=0.
 var tip=0.
 var pitch=0.
 var blink=1.
+var foot_height=[0.,0.]
+var foot_slope=[Vector3.UP,Vector3.UP]
+var mount=0.
 var shout=0.
 var act=""        # 상체에 섞는 동작
 var act_t=0.
@@ -296,6 +299,11 @@ func pose(dt,r):
 		if high>0. and (i==0)==(high_side<0.):
 			g=fr*.15+cr*z*.22+Vector3(0,.36,0)
 			grab=null
+		if front:
+			g=fr*.28+cr*z*.245+Vector3(0,.12+.038*sin(t*2.3),0) if i==0 else -fr*.18+cr*z*.21+Vector3(0,-.29,0)
+		if mount>.01:
+			grab=null
+			g=g.lerp(fr*.285+cr*z*.28+Vector3(0,-.22,0),mount)
 		# 손은 조금 지나쳤다가 제자리에 선다.
 		var hq=minf(dt,.034)
 		if grab!=null:
@@ -392,10 +400,32 @@ func pose(dt,r):
 		if o_>0.: f=f.lerp([Vector3(.07,.0,-.12),Vector3(.02,.0,.17)][i],o_)
 		var td=(flat_.basis*toe[i]).normalized() if loose[i]<.5 else toe[i].normalized()
 		if o_>.5: td=Vector3(.75,0,-.65) if i==0 else Vector3(.85,0,.25)
+		# Only sample the pavement for feet that have actually left the deck.
+		var contact=maxf(o_,loose[i] if push>=0. and i==1 else 0.)
+		var rise=0.
+		var normal=Vector3.UP
+		if contact>.45 and ground and r.space!=null and not fell and not front:
+			var p=global_transform*f
+			var hit=r.ray(p+Vector3.UP*.23,p-Vector3.UP*.32)
+			if hit!=null and hit.normal.y>.66:
+				rise=clampf(hit.position.y-p.y,-.13,.16)*contact
+				normal=global_basis.inverse()*hit.normal
+		foot_height[i]=lerpf(foot_height[i],rise,1.-exp(-dt*26.))
+		foot_slope[i]=foot_slope[i].lerp(normal,1.-exp(-dt*20.))
+		f.y+=foot_height[i]*contact
+		td=td.lerp(td.slide(foot_slope[i].normalized()),contact)
 		var e=knee(h,f+Vector3(0,.10,0),L.thigh*Doll.LEG,L.shin*Doll.LEG,Basis(Vector3.UP,facing*.7)*Vector3(1,.15,z*(.45+.25*low)))
 		j[[J.KL,J.KR][i]]=e[0]
 		j[[J.AL,J.AR][i]]=e[1]
 		j[[J.BL,J.BR][i]]=e[1]+td.normalized()*.13
+	if mount>.01:
+		for i in 2:
+			var hip=j[[J.HL,J.HR][i]]
+			var side_sign=1. if i==1 else -1.
+			var legs=knee(hip,hip+Vector3(side_sign*.21,-.44,.03),L.thigh,L.shin,Vector3(side_sign*.35,0,-1))
+			for idx in 3:
+				var joint=[[J.KL,J.AL,J.BL],[J.KR,J.AR,J.BR]][i][idx]
+				j[joint]=j[joint].lerp(legs[mini(idx,1)]+(Vector3.FORWARD*.13 if idx==2 else Vector3.ZERO),mount)
 	if fell: j=tumble(j,r)
 	else: doll.transform=Transform3D.IDENTITY
 	# 앞 자세에서 물 흐르듯 이어 준다.
@@ -463,6 +493,9 @@ func pose(dt,r):
 	if touch!=null:
 		e=3
 		m=0 if sin(t*2.)>0. else 3
+	if front:
+		e=1 if blink<0. else (8 if sin(t*1.2)>.75 else 0)
+		m=3 if sin(t*1.2)>.75 else 0
 	cell=e
 	lips=m
 	# 눈동자는 보는 곳을 따라간다.
